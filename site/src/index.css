@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+/* Same palette as the app: white frames on cool grey, near-black accents. */
+@theme {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-background: oklch(0.86 0.008 250);
+  --color-foreground: oklch(0.17 0.005 260);
+  --color-primary: oklch(0.17 0.005 260);
+  --color-muted: oklch(0.5 0.01 255);
+  --color-accent: oklch(0.94 0.004 250);
+  --color-line: oklch(0.91 0.004 250);
+}
+
+body { @apply bg-background font-sans text-foreground antialiased; }
+.frame { @apply rounded-3xl bg-white shadow-sm; }
+.pill { @apply inline-flex items-center rounded-full px-4 py-1.5 text-sm font-medium transition; }
+
+/* Markdown pages (no typography plugin needed for this much). */
+.prose { @apply max-w-none leading-relaxed; }
+.prose h1 { @apply mb-4 text-3xl font-semibold tracking-tight; }
+.prose h2 { @apply mt-10 mb-3 text-xl font-semibold tracking-tight; }
+.prose h3 { @apply mt-6 mb-2 font-semibold; }
+.prose p, .prose ul, .prose ol { @apply my-3; }
+.prose ul { @apply list-disc pl-6; }
+.prose ol { @apply list-decimal pl-6; }
+.prose li { @apply my-1; }
+.prose a { @apply underline decoration-foreground/30 underline-offset-2 hover:decoration-foreground; }
+.prose code { @apply rounded bg-accent px-1 py-0.5 text-[0.9em]; }
+.prose img { @apply my-6 w-full; }
+.prose table { @apply my-4 block w-full overflow-x-auto border-collapse text-sm; }
+.prose th { @apply border-b border-line px-3 py-2 text-left font-semibold whitespace-nowrap; }
+.prose td { @apply border-b border-line px-3 py-2 align-top; }
+.prose strong { @apply font-semibold; }
+
+/* Shiki output */
+.code pre { @apply m-0 p-4; background: transparent !important; }

@@ -1,0 +1,45 @@
+# Observability settings every Java service shares (imported by each app's application.yml).
+# Always on: trace ids (X-Request-Id, logs), Kafka trace propagation. Exported only with the "observability" profile.
+management:
+  tracing:
+    sampling:
+      probability: ${SUPPORTFLOW_TRACING_SAMPLING:1.0}   # dev: every request. Production: e.g. 0.1
+  opentelemetry:
+    resource-attributes:
+      deployment.environment.name: ${SUPPORTFLOW_ENVIRONMENT:dev}
+  otlp:
+    metrics:
+      export:
+        enabled: false        # on in the observability profile below
+jdbc:
+  includes: query             # a span per SQL statement (not per connection or row fetch); parameter values are left out
+spring:
+  kafka:
+    template:
+      observation-enabled: true   # sending a record adds a "traceparent" header with the current trace
+    listener:
+      observation-enabled: true   # receiving one continues that trace
+
+---
+# podman compose with SUPPORTFLOW_OBSERVABILITY=1 (or SPRING_PROFILES_ACTIVE=observability for a Gradle run):
+# send traces, metrics and logs to the OpenTelemetry collector (the "lgtm" container: Grafana, Tempo, Prometheus, Loki).
+spring:
+  config:
+    activate:
+      on-profile: observability
+management:
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${SUPPORTFLOW_OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+    logging:
+      export:
+        otlp:
+          endpoint: ${SUPPORTFLOW_OTLP_ENDPOINT:http://localhost:4318}/v1/logs
+  otlp:
+    metrics:
+      export:
+        enabled: true
+        url: ${SUPPORTFLOW_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        step: 15s             # how often metrics are pushed (default 1 min: slow to watch in dev)

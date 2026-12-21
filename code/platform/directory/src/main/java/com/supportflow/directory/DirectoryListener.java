@@ -1,0 +1,41 @@
+package com.supportflow.directory;
+
+import org.jspecify.annotations.Nullable;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import com.supportflow.tenancy.TenantContext;
+import com.supportflow.web.Role;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.UUID;
+
+/**
+ * Reads supportflow.users (UserUpserted, contract in docs/events.md). Each service has its own consumer group, so
+ * each gets every message; a new group starts at the beginning of the compacted topic and copies every user.
+ * A failing message is retried by Spring Kafka's default error handler (10 tries), then skipped and logged.
+ */
+@Component
+class DirectoryListener {
+
+    private final UserDirectory directory;
+    private final JsonMapper json;
+
+    DirectoryListener(UserDirectory directory, JsonMapper json) {
+        this.directory = directory;
+        this.json = json;
+    }
+
+    /** Identity's UserUpserted, as this service reads it (its own copy of the contract, not Identity's class). */
+    record UserUpserted(UUID tenantId, UUID userId, String username, @Nullable String email, String name, Role role) {
+    }
+
+    @KafkaListener(topics = "supportflow.users", groupId = "${spring.application.name}-directory")
+    void on(ConsumerRecord<String, String> record) { // raw record: the shared converter would parse the JSON itself
+        UserUpserted e = json.readValue(record.value(), UserUpserted.class);
+        TenantContext.callAs(e.tenantId(), () -> {
+            directory.upsert(e.userId(), e.username(), e.email(), e.name(), e.role());
+            return null;
+        });
+    }
+}

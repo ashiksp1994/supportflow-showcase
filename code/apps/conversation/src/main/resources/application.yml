@@ -1,0 +1,50 @@
+spring:
+  config:
+    import: classpath:supportflow-observability.yml   # traces, metrics, logs (platform/web)
+  application:
+    name: conversation             # also the Kafka consumer group of its listeners
+  threads:
+    virtual:
+      enabled: true          # each request runs on a cheap virtual thread
+  mvc:
+    problemdetails:
+      enabled: true          # errors as RFC 9457 application/problem+json
+  datasource:                # its own database: no other service reads these tables
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/conversation}
+    username: ${SPRING_DATASOURCE_USERNAME:conversation}
+    password: ${SPRING_DATASOURCE_PASSWORD:conversation}   # dev default; production sets the variable
+  jpa:
+    open-in-view: false      # no lazy-loading from controllers; forces explicit queries
+    hibernate:
+      ddl-auto: validate     # Flyway owns the schema; Hibernate only checks entities match it
+  kafka:
+    bootstrap-servers: ${SUPPORTFLOW_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # Modulith already turns events into JSON bytes (Jackson). Defaults worth knowing: acks=all + idempotence.
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+    consumer:
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer  # listeners parse JSON themselves
+      auto-offset-reset: earliest   # a new consumer group starts at the beginning: nothing published before it is missed
+  modulith:
+    events:
+      completion-mode: delete                       # done deliveries are removed
+      republish-outstanding-events-on-restart: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Identity's public keys (through the gateway). Fetched on the first request and cached; a token with an
+          # unknown key id makes it fetch again (key rotation). Identity needn't be up when this service starts.
+          jwk-set-uri: ${SUPPORTFLOW_IDENTITY_JWKS_URL:http://localhost:8088/.well-known/jwks.json}
+          issuer-uri: supportflow   # checked against the token's "iss" (no discovery: jwk-set-uri is given)
+server:
+  port: ${PORT:8083}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  default-flat-param-object: true   # Pageable shows up as ?page=&size=&sort= in the spec

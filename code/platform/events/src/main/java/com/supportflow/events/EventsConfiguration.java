@@ -1,0 +1,125 @@
+package com.supportflow.events;
+
+import org.apache.kafka.common.config.TopicConfig;
+import org.apache.kafka.common.header.Headers;
+import org.apache.kafka.common.header.internals.RecordHeaders;
+import org.springframework.kafka.support.converter.ByteArrayJacksonJsonMessageConverter;
+import org.springframework.kafka.support.converter.RecordMessageConverter;
+import org.springframework.messaging.Message;
+import tools.jackson.databind.json.JsonMapper;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.kafka.core.KafkaAdmin;
+import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.modulith.events.EventExternalizationConfiguration;
+import org.springframework.modulith.events.RoutingTarget;
+import org.springframework.modulith.events.IncompleteEventPublications;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import javax.sql.DataSource;
+
+import net.javacrumbs.shedlock.core.LockProvider;
+import net.javacrumbs.shedlock.provider.jdbctemplate.JdbcTemplateLockProvider;
+import net.javacrumbs.shedlock.spring.annotation.EnableSchedulerLock;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.task.TaskDecorator;
+import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * Shared by every service. Event listeners run asynchronously after the publishing transaction commits. Each delivery is
+ * recorded in event_publication; a listener that throws leaves its row incomplete, and this job retries it.
+ */
+@AutoConfiguration
+@EnableAsync
+@EnableScheduling
+@EnableSchedulerLock(defaultLockAtMostFor = "PT5M") // if an instance dies holding a lock, it frees itself after 5 min
+public class EventsConfiguration {
+
+    private final IncompleteEventPublications incomplete;
+
+    EventsConfiguration(IncompleteEventPublications incomplete) {
+        this.incomplete = incomplete;
+    }
+
+    /** ShedLock: with several app instances, only the one holding the "retry-events" row in the shedlock table runs this. */
+    @Scheduled(fixedDelayString = "${supportflow.events.retry-every:PT1M}")
+    @SchedulerLock(name = "retry-events")
+    void retryFailedListeners() {
+        incomplete.resubmitIncompletePublicationsOlderThan(Duration.ofMinutes(1));
+    }
+
+    /**
+     * Which events leave the service, and where to: every type with an {@link EventRoute} bean. The eventType header
+     * is raw UTF-8 (byte[] skips Spring's JSON header encoding) so non-Java consumers can read it.
+     * Static: Modulith's listener factory needs this bean early; the routes are looked up on first use.
+     */
+    @Bean
+    static EventExternalizationConfiguration eventExternalization(ObjectProvider<EventRoute<?>> routes) {
+        return EventExternalizationConfiguration.externalizing()
+                .select(e -> routes.stream().anyMatch(r -> r.matches(e)))
+                .routeAll(e -> {
+                    EventRoute<?> route = routes.stream().filter(r -> r.matches(e)).findFirst().orElseThrow();
+                    return RoutingTarget.forTarget(route.topic()).andKey(route.keyOf(e));
+                })
+                .headers(e -> Map.of("eventType", e.getClass().getSimpleName().getBytes(StandardCharsets.UTF_8)))
+                .build();
+    }
+
+    /**
+     * Replaces Modulith's default converter (same JSON) without the __TypeId__ header it adds: that header holds the
+     * Java class name, which would tie consumers in other languages and services to our package layout.
+     */
+    @Bean
+    RecordMessageConverter kafkaMessageConverter(JsonMapper json) {
+        return new ByteArrayJacksonJsonMessageConverter(json) {
+            @Override
+            protected Headers initialRecordHeaders(Message<?> message) {
+                return new RecordHeaders();
+            }
+        };
+    }
+
+    /**
+     * The topics this service writes to, created at startup if missing. Partitions = max parallel consumers in one
+     * group; replicas = broker default. Compacted topics keep the newest message per key forever.
+     */
+    @Bean
+    KafkaAdmin.NewTopics eventTopics(List<EventRoute<?>> routes) {
+        return new KafkaAdmin.NewTopics(routes.stream()
+                .collect(java.util.stream.Collectors.toMap(EventRoute::topic, EventRoute::compacted, Boolean::logicalOr))
+                .entrySet().stream()
+                .map(t -> TopicBuilder.name(t.getKey()).partitions(3)
+                        .config(TopicConfig.CLEANUP_POLICY_CONFIG,
+                                t.getValue() ? TopicConfig.CLEANUP_POLICY_COMPACT : TopicConfig.CLEANUP_POLICY_DELETE)
+                        .build())
+                .toArray(org.apache.kafka.clients.admin.NewTopic[]::new));
+    }
+
+    /**
+     * Listeners run on another thread after the commit, and thread-locals (the current trace) don't cross threads.
+     * Boot puts this decorator on its task executor: each task starts with a snapshot of the publisher's context, so
+     * the listener's work, including the Kafka send, continues the request's trace. (A retry by the job above runs
+     * later on its own and starts a new trace.)
+     */
+    @Bean
+    TaskDecorator contextPropagatingTaskDecorator() {
+        return new ContextPropagatingTaskDecorator();
+    }
+
+    /** Locks live in Postgres (table shedlock); usingDbTime() so instance clock drift can't break them. */
+    @Bean
+    LockProvider lockProvider(DataSource dataSource) {
+        return new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
+                .withJdbcTemplate(new JdbcTemplate(dataSource))
+                .usingDbTime()
+                .build());
+    }
+}

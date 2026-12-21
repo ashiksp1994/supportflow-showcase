@@ -1,0 +1,25 @@
+# Single source of truth for versions. Modules reference these as libs.<name>.
+[versions]
+spring-boot = "4.2.0"
+spring-modulith = "2.2.0"
+springdoc = "3.2.1"
+datasource-micrometer = "2.3.1"   # SQL statements as spans (Spring Boot has no JDBC tracing of its own)
+otel-instrumentation = "2.34.0-alpha"   # Logback → OpenTelemetry bridge; built on the OTel API Boot manages (1.68)
+shedlock = "7.12.0"
+spring-ai = "2.1.0"
+aws-sdk = "2.60.1"
+
+[libraries]
+shedlock-spring = { module = "net.javacrumbs.shedlock:shedlock-spring", version.ref = "shedlock" }
+shedlock-jdbc = { module = "net.javacrumbs.shedlock:shedlock-provider-jdbc-template", version.ref = "shedlock" }
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
+spring-modulith-bom = { module = "org.springframework.modulith:spring-modulith-bom", version.ref = "spring-modulith" }
+springdoc-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+datasource-micrometer = { module = "net.ttddyy.observation:datasource-micrometer-spring-boot", version.ref = "datasource-micrometer" }
+otel-logback-appender = { module = "io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0", version.ref = "otel-instrumentation" }
+
+spring-ai-bom = { module = "org.springframework.ai:spring-ai-bom", version.ref = "spring-ai" }
+aws-bom = { module = "software.amazon.awssdk:bom", version.ref = "aws-sdk" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

@@ -1,0 +1,61 @@
+spring:
+  config:
+    import: classpath:supportflow-observability.yml   # traces, metrics, logs (platform/web)
+  application:
+    name: identity             # also the Kafka consumer group of its listeners
+  threads:
+    virtual:
+      enabled: true          # each request runs on a cheap virtual thread
+  mvc:
+    problemdetails:
+      enabled: true          # errors as RFC 9457 application/problem+json
+  datasource:                # its own database: no other service reads these tables
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/identity}
+    username: ${SPRING_DATASOURCE_USERNAME:identity}
+    password: ${SPRING_DATASOURCE_PASSWORD:identity}   # dev default; production sets the variable
+  jpa:
+    open-in-view: false      # no lazy-loading from controllers; forces explicit queries
+    hibernate:
+      ddl-auto: validate     # Flyway owns the schema; Hibernate only checks entities match it
+  kafka:
+    bootstrap-servers: ${SUPPORTFLOW_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # Modulith already turns events into JSON bytes (Jackson). Defaults worth knowing: acks=all + idempotence.
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+    consumer:
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer  # listeners parse JSON themselves
+      auto-offset-reset: earliest   # a new consumer group starts at the beginning: nothing published before it is missed
+  modulith:
+    events:
+      completion-mode: delete                       # done deliveries are removed
+      republish-outstanding-events-on-restart: true
+
+  servlet:
+    multipart:
+      max-file-size: 3MB      # branding images are checked against 2 MB in code (clear message instead of a 413)
+      max-request-size: 3MB
+
+server:
+  port: ${PORT:8081}
+  # Behind Traefik: take the client's IP from X-Forwarded-For, but only when the request comes from a private-network
+  # address (the gateway). Tomcat's default trusted range; a client on the internet can't fake its IP this way.
+  forward-headers-strategy: native
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  default-flat-param-object: true   # Pageable shows up as ?page=&size=&sort= in the spec
+supportflow:
+  web:
+    base-url: ${SUPPORTFLOW_WEB_BASE_URL:http://localhost:5173}   # where links in emails point
+  security:
+    public-paths: [/api/auth/**, /.well-known/jwks.json, /api/platform/branding, /api/platform/images/*, /error, /actuator/health/**, /v3/api-docs/**, /swagger-ui/**, /swagger-ui.html]
+  # The company and its first admin accounts, created at the first start (every environment). Passwords come from
+  # the environment (SUPPORTFLOW_SETUP_SUPERADMIN_PASSWORD, ..._PLATFORMADMIN_..., ..._TICKETADMIN_...); one that isn't
+  # set is generated and printed once in the log.
+  setup:
+    company-name: ${SUPPORTFLOW_SETUP_COMPANY_NAME:SupportFlow}

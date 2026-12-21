@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # scan the whole history, not just the tip
+      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git --no-banner --redact /repo
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew build   # Testcontainers uses the runner's Docker
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run api:gen && git diff --exit-code src/api   # generated client must match openapi.json
+      - run: npm test
+      - run: npm run build                                      # includes the type-check
+
+  knowledge:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/knowledge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7   # installs the Python version in .python-version
+      - run: uv run pytest            # Testcontainers uses the runner's Docker
+      - name: openapi-knowledge.json matches the code
+        run: uv run python -m knowledge.openapi | diff - ../../frontend/openapi-knowledge.json
+
+  intelligence:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/intelligence
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - run: uv run pytest            # Testcontainers: Postgres + Kafka
+
+  integration:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/integration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: services/integration/go.mod
+          cache-dependency-path: services/integration/go.sum
+      - run: test -z "$(gofmt -l .)"  # formatted the one Go way
+      - run: go vet ./...
+      - run: go test ./...           # Testcontainers: Redis; Kafka in-process (kfake)
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive infra/terraform
+      - run: terraform -chdir=infra/terraform init -backend=false && terraform -chdir=infra/terraform validate
+      - run: terraform -chdir=infra/terraform/bootstrap init && terraform -chdir=infra/terraform/bootstrap validate
+      - run: terraform -chdir=infra/terraform/vercel init -backend=false && terraform -chdir=infra/terraform/vercel validate
+
+  showcase:   # the public copy still builds: allowlist entries exist, denylist and secret scan pass, site compiles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install gitleaks (checksum-verified)
+        run: |
+          v=8.30.1; f=gitleaks_${v}_linux_x64.tar.gz
+          curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v$v/$f
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_checksums.txt | grep " $f$" | sha256sum -c
+          sudo tar xzf $f -C /usr/local/bin gitleaks
+      - run: showcase/publish.sh
+      - run: npm ci && npm run build
+        working-directory: build/showcase/site

@@ -1,0 +1,112 @@
+# Retrieval eval: does search find the right article, and which similarity cutoff separates
+# "an article answers this" from "nothing does"? Run: see run.py. Extend it with real questions over time.
+
+[[article]]
+title = "Refunds"
+body = """# Refund policy
+You can return items within 30 days of delivery for a full refund. Once we receive the return, refunds go back to the original card within 5-10 business days.
+# Error E-402
+E-402 means the card issuer declined the refund. Ask the customer to contact their bank."""
+
+[[article]]
+title = "Two-factor authentication"
+body = """# Lost your phone
+If you can no longer receive codes, sign in with one of the backup codes you saved when you turned on 2FA, then set up 2FA again on the new phone.
+# Turning on 2FA
+Go to Settings, Security, and choose Authenticator app. Scan the QR code and save the backup codes somewhere safe."""
+
+[[article]]
+title = "Shipping times"
+body = """# Delivery
+Standard shipping takes 3-5 business days within the EU. Express shipping arrives the next business day if ordered before 14:00 CET.
+# Tracking
+You get a tracking link by email as soon as the parcel leaves our warehouse."""
+
+[[article]]
+title = "Changing your plan"
+body = """# Upgrade or downgrade
+Admins can change the subscription plan under Billing. Upgrades apply immediately and are prorated; downgrades apply at the next billing date."""
+
+[[article]]
+title = "Invoices"
+body = """# Downloading invoices
+Every invoice is available as a PDF under Billing, Invoices. Invoices are issued on the first day of each month.
+# Company details
+To add a VAT number or change the company address on future invoices, edit Billing, Company details."""
+
+[[article]]
+title = "Resetting your password"
+body = """# Forgot password
+On the sign-in page choose Forgot password and enter your username. The reset link in the email works for 30 minutes."""
+
+[[article]]
+title = "Exporting data"
+body = """# CSV export
+Reports can be exported as CSV from any report page with the Export button. Exports over 100,000 rows are emailed to you when ready."""
+
+[[article]]
+title = "Deleting your account"
+body = """# Account deletion
+An admin can delete the workspace under Settings, Danger zone. All data is removed permanently after a 14-day grace period."""
+
+# expect = the article that answers it; "" = no article does (the draft should be NO_MATCH)
+[[question]]
+q = "I sent my order back two weeks ago, when do I get my money back?"
+expect = "Refunds"
+[[question]]
+q = "my refund failed with E-402"
+expect = "Refunds"
+[[question]]
+q = "I got a new phone and now I can't log in because of the codes"
+expect = "Two-factor authentication"
+[[question]]
+q = "how do I enable an authenticator app"
+expect = "Two-factor authentication"
+[[question]]
+q = "how long does delivery take to Germany?"
+expect = "Shipping times"
+[[question]]
+q = "where is my package, is there a tracking number"
+expect = "Shipping times"
+[[question]]
+q = "we want to move to a cheaper plan"
+expect = "Changing your plan"
+[[question]]
+q = "need last month's invoice as pdf for accounting"
+expect = "Invoices"
+[[question]]
+q = "please put our VAT ID on the invoice"
+expect = "Invoices"
+[[question]]
+q = "I forgot my password"
+expect = "Resetting your password"
+[[question]]
+q = "the reset email link says expired"
+expect = "Resetting your password"
+[[question]]
+q = "can I download my report data to Excel"
+expect = "Exporting data"
+[[question]]
+q = "how do I close our account and remove everything"
+expect = "Deleting your account"
+[[question]]
+q = "Does your mobile app have a dark mode?"
+expect = ""
+[[question]]
+q = "Can I pay with PayPal?"
+expect = ""
+[[question]]
+q = "Do you have an API for creating tickets?"
+expect = ""
+[[question]]
+q = "Is there a student discount?"
+expect = ""
+[[question]]
+q = "Your website is very slow today"
+expect = ""
+[[question]]
+q = "Can I change the language of the app to Spanish?"
+expect = ""
+[[question]]
+q = "Do you ship to Australia?"
+expect = ""
