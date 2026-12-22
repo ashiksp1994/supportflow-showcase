@@ -11,5 +11,7 @@ dependencies {
     implementation("org.springframework.modulith:spring-modulith-events-kafka")
     implementation(libs.shedlock.spring)
     implementation(libs.shedlock.jdbc)
-    implementation("io.micrometer:context-propagation")   // async listeners keep the trace (see EventsConfiguration)
+    implementation("io.micrometer:context-propagation")
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")   // OpsController (OP-1)
+    implementation("org.springframework.boot:spring-boot-starter-security")   // async listeners keep the trace (see EventsConfiguration)
 }

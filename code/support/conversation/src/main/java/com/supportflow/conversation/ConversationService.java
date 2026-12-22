@@ -1,5 +1,6 @@
 package com.supportflow.conversation;
 
+import com.supportflow.tenancy.TenantContext;
 import com.supportflow.conversation.ConversationEvents.MessagePosted;
 import com.supportflow.directory.Person;
 import com.supportflow.directory.UserDirectory;
@@ -102,6 +103,22 @@ class ConversationService {
         if (!tickets.existsById(ticketId)) {
             tickets.save(new ConversationTicket(ticketId, number, requesterId, "NEW"));
         }
+    }
+
+    /**
+     * TK-8: an internal note on the ticket that continues, pointing at the duplicate. Idempotent: the note's id is
+     * derived from the duplicate's id, so a redelivered event finds it already there.
+     */
+    @Transactional
+    void ticketMerged(UUID duplicateId, long duplicateNumber, UUID intoTicketId, UUID actorId) {
+        UUID noteId = UUID.nameUUIDFromBytes(("merged:" + duplicateId).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        tickets.findById(intoTicketId).filter(t -> !messages.existsById(noteId)).ifPresent(target -> {
+            Message note = messages.save(new Message(noteId, target.id(), actorId,
+                    "Ticket #" + duplicateNumber + " was merged into this ticket as a duplicate. Its messages stay on #"
+                            + duplicateNumber + ".", true));
+            events.publishEvent(new MessagePosted(TenantContext.current().orElseThrow(), target.id(), target.number(), noteId,
+                    actorId, true, true, null, note.createdAt()));
+        });
     }
 
     @Transactional

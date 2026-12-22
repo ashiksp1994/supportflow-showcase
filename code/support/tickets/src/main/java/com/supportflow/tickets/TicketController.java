@@ -52,6 +52,9 @@ class TicketController {
     record AssignRequest(@Nullable UUID assigneeId) {
     }
 
+    record MergeRequest(@Min(1) long intoNumber) {
+    }
+
     /** One page of the queue. Our own record (not Spring's Page) keeps the JSON small and stable. */
     record TicketPage(List<TicketSummary> items, int page, int size, long totalItems, int totalPages) {
         static TicketPage of(Page<TicketSummary> page) {
@@ -86,6 +89,11 @@ class TicketController {
         return tickets.get(user, id);
     }
 
+    @GetMapping("/number/{number}")
+    TicketDetail getTicketByNumber(@AuthenticationPrincipal CurrentUser user, @PathVariable long number) {
+        return tickets.getByNumber(user, number);
+    }
+
     @PutMapping("/{id}/status")
     TicketDetail changeStatus(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id,
                               @Valid @RequestBody ChangeStatusRequest req) {
@@ -101,6 +109,12 @@ class TicketController {
     @PutMapping("/{id}/rating")
     TicketDetail rateTicket(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id, @Valid @RequestBody RateRequest req) {
         return tickets.rate(user, id, req.rating(), req.comment());
+    }
+
+    /** TK-8: close this ticket as a duplicate of #intoNumber (same customer). */
+    @PostMapping("/{id}/merge")
+    TicketDetail mergeTicket(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id, @Valid @RequestBody MergeRequest req) {
+        return tickets.merge(user, id, req.intoNumber());
     }
 
     @PutMapping("/{id}/assignee")

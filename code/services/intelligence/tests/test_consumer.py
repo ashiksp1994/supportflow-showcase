@@ -171,10 +171,11 @@ def test_history_comes_only_from_the_same_customer(setup):
     processor, model, out, producer, _ = setup
     me, someone_else = str(uuid.uuid4()), str(uuid.uuid4())
 
-    def open_ticket(requester, subject, text):
+    def open_ticket(requester, subject, text, tier=None):
         ticket = uuid.uuid4()
-        value = json.dumps({"tenantId": str(TENANT), "ticketId": str(ticket), "number": 8, "requesterId": requester,
-                            "subject": subject, "description": text, "priority": "NORMAL", "at": now()}).encode()
+        event = {"tenantId": str(TENANT), "ticketId": str(ticket), "number": 8, "requesterId": requester,
+                 "subject": subject, "description": text, "priority": "NORMAL", "at": now()}
+        value = json.dumps(event | ({"tier": tier} if tier else {})).encode()  # events from before SL-1 have no tier
         producer.produce(TICKETS, key=str(ticket), value=value, headers={"eventType": b"TicketCreated"})
         producer.flush()
         handle_next(processor)
@@ -182,6 +183,8 @@ def test_history_comes_only_from_the_same_customer(setup):
 
     open_ticket(me, "Login broken", "I cannot log in since Monday")
     open_ticket(someone_else, "Secret project", "Our merger plans leak")
-    open_ticket(me, "Invoice", "Wrong VAT on my invoice")
+    assert "<customer_plan>" not in model.analyzed
+    open_ticket(me, "Invoice", "Wrong VAT on my invoice", tier="ENTERPRISE")
+    assert "<customer_plan>ENTERPRISE</customer_plan>" in model.analyzed  # SL-1: the plan reaches the prompt
     assert "Login broken: I cannot log in since Monday" in model.analyzed
     assert "Secret project" not in model.analyzed and "merger" not in model.analyzed

@@ -1,5 +1,6 @@
 package com.supportflow.sla;
 
+import com.supportflow.web.CustomerTier;
 import com.supportflow.tickets.TicketPriority;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -10,7 +11,12 @@ import java.util.UUID;
 
 interface SlaPolicyRepository extends JpaRepository<SlaPolicy, UUID> {
 
-    Optional<SlaPolicy> findByPriority(TicketPriority priority);
+    Optional<SlaPolicy> findByTierAndPriority(CustomerTier tier, TicketPriority priority);
+}
+
+interface SlaScheduleRepository extends JpaRepository<SlaSchedule, UUID> {
+
+    Optional<SlaSchedule> findFirstBy();
 }
 
 interface SlaTimerRepository extends JpaRepository<SlaTimer, UUID> {

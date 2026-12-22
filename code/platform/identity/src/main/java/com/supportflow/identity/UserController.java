@@ -1,5 +1,9 @@
 package com.supportflow.identity;
 
+import java.util.UUID;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import com.supportflow.web.CustomerTier;
 import com.supportflow.web.Role;
 import com.supportflow.web.CurrentUser;
 import jakarta.validation.Valid;
@@ -32,6 +36,12 @@ class UserController {
             @NotNull Role role,
             /** Required for admins. Agents and supervisors may have one (defaults to the email); clients sign in with their email. */
             @Nullable @Pattern(regexp = "^[a-zA-Z0-9][a-zA-Z0-9._@+-]{2,99}$") String username) {
+    }
+
+    record TierRequest(@NotNull CustomerTier tier) {
+    }
+
+    record SuspendRequest(boolean suspended) {
     }
 
     private final UserService users;
@@ -71,6 +81,26 @@ class UserController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email is required");
         }
         return users.createUser(admin.id(), req.name(), adminAccount ? null : req.email(), req.username(), req.role());
+    }
+
+    @PutMapping("/api/users/{id}/tier")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
+    UserView changeTier(@AuthenticationPrincipal CurrentUser admin, @PathVariable UUID id, @Valid @RequestBody TierRequest req) {
+        return users.changeTier(admin.id(), id, req.tier());
+    }
+
+    /** OP-1 (operations console). */
+    @PutMapping("/api/users/{id}/suspended")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    UserView suspend(@AuthenticationPrincipal CurrentUser admin, @PathVariable UUID id, @RequestBody SuspendRequest req) {
+        return users.suspend(admin.id(), id, req.suspended());
+    }
+
+    @PostMapping("/api/users/{id}/sign-out")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    void signOutEverywhere(@AuthenticationPrincipal CurrentUser admin, @PathVariable UUID id) {
+        users.revokeSessions(admin.id(), id);
     }
 
     private static boolean blank(@Nullable String value) {

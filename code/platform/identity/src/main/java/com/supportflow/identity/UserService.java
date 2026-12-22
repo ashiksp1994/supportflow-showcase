@@ -1,5 +1,8 @@
 package com.supportflow.identity;
 
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import com.supportflow.web.CustomerTier;
 import com.supportflow.web.Role;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -27,11 +30,13 @@ public class UserService {
     private final AuthService auth;
     private final PasswordEncoder passwordEncoder;
     private final PasswordResetRepository passwordResets;
+    private final RefreshTokenRepository refreshTokens;
     private final ApplicationEventPublisher events;
 
     UserService(UserAccountRepository users, AuthService auth, PasswordEncoder passwordEncoder,
-                PasswordResetRepository passwordResets, ApplicationEventPublisher events) {
+                PasswordResetRepository passwordResets, RefreshTokenRepository refreshTokens, ApplicationEventPublisher events) {
         this.users = users;
+        this.refreshTokens = refreshTokens;
         this.auth = auth;
         this.passwordEncoder = passwordEncoder;
         this.passwordResets = passwordResets;
@@ -68,6 +73,51 @@ public class UserService {
         UserAccount user = auth.createUser(handle, email, name, passwordEncoder.encode(oneTimePassword), role, !role.isAdmin() && role != Role.TENANT_ADMIN);
         events.publishEvent(new IdentityEvents.AccountCreated(user.tenantId(), adminId, user.id(), user.username(), role));
         return new NewUser(user.toView(), oneTimePassword);
+    }
+
+    /** SL-1: the ticket admin sets a client's tier. New tickets use it; open tickets keep the tier they were opened with. */
+    @Transactional
+    UserView changeTier(UUID adminId, UUID userId, CustomerTier tier) {
+        UserAccount user = users.findById(userId).filter(u -> u.role() == Role.CUSTOMER)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Client not found"));
+        if (user.tier() != tier) {
+            user.changeTier(tier);
+            events.publishEvent(user.upserted());
+            events.publishEvent(new IdentityEvents.TierChanged(user.tenantId(), adminId, user.id(), user.username(), tier));
+        }
+        return user.toView();
+    }
+
+    /**
+     * OP-1: suspend (or reactivate) an account. Suspending also revokes every refresh token, so open sessions end when
+     * their access token expires (minutes): services check tokens themselves and don't ask Identity on every request.
+     */
+    @Transactional
+    UserView suspend(UUID adminId, UUID userId, boolean suspended) {
+        if (adminId.equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You can't suspend your own account");
+        }
+        UserAccount user = find(userId);
+        if (user.suspended() != suspended) {
+            user.suspend(suspended);
+            if (suspended) {
+                refreshTokens.revokeAllForUser(user.id(), Instant.now());
+            }
+            events.publishEvent(new IdentityEvents.AccountSuspended(user.tenantId(), adminId, user.id(), user.username(), suspended));
+        }
+        return user.toView();
+    }
+
+    /** OP-1: "sign out everywhere" (a lost laptop, a shared computer): revokes every session of the account. */
+    @Transactional
+    void revokeSessions(UUID adminId, UUID userId) {
+        UserAccount user = find(userId);
+        refreshTokens.revokeAllForUser(user.id(), Instant.now());
+        events.publishEvent(new IdentityEvents.SessionsRevoked(user.tenantId(), adminId, user.id(), user.username()));
+    }
+
+    private UserAccount find(UUID userId) {
+        return users.findById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
     }
 
     /** Called by whoever sends the "reset your password" email. Empty if the request was already used or expired. */

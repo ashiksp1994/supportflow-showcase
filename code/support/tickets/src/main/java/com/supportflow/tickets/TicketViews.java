@@ -1,5 +1,6 @@
 package com.supportflow.tickets;
 
+import com.supportflow.web.CustomerTier;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
@@ -22,7 +23,8 @@ public final class TicketViews {
                                UUID requesterId, String requesterName,
                                @Nullable UUID assigneeId, @Nullable String assigneeName,
                                Instant createdAt, Instant updatedAt, @Nullable Instant resolvedAt,
-                               @Nullable Integer rating, @Nullable String ratingComment) {
+                               @Nullable Integer rating, @Nullable String ratingComment,
+                               CustomerTier tier, @Nullable UUID mergedIntoId, @Nullable Long mergedIntoNumber) {
     }
 
     /** Queue filter: assignee is "me", "unassigned", a user id, or absent for everyone. */

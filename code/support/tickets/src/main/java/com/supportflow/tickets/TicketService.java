@@ -1,5 +1,6 @@
 package com.supportflow.tickets;
 
+import com.supportflow.web.CustomerTier;
 import com.supportflow.directory.Person;
 import com.supportflow.directory.UserDirectory;
 import com.supportflow.tenancy.TenantContext;
@@ -11,6 +12,7 @@ import com.supportflow.tickets.TicketEvents.MessagePosted;
 import com.supportflow.tickets.TicketEvents.PriorityChanged;
 import com.supportflow.tickets.TicketEvents.StatusChanged;
 import com.supportflow.tickets.TicketEvents.TicketCreated;
+import com.supportflow.tickets.TicketEvents.TicketMerged;
 import com.supportflow.tickets.TicketViews.TicketDetail;
 import com.supportflow.tickets.TicketViews.TicketFilter;
 import com.supportflow.tickets.TicketViews.TicketSummary;
@@ -85,9 +87,11 @@ public class TicketService {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Demo limit: " + demoTicketsPerDay + " new tickets a day. Reply on an existing one, or come back tomorrow.");
         }
-        Ticket ticket = tickets.save(new Ticket(numbers.next(caller.tenantId()), subject.trim(), description.trim(), caller.id()));
+        // SL-1: the tier from the local directory copy (a client added seconds ago may not be there yet: STANDARD).
+        CustomerTier tier = users.findById(caller.id()).map(Person::tier).orElse(CustomerTier.STANDARD);
+        Ticket ticket = tickets.save(new Ticket(numbers.next(caller.tenantId()), subject.trim(), description.trim(), caller.id(), tier));
         events.publishEvent(new TicketCreated(caller.tenantId(), ticket.id(), ticket.number(), caller.id(), ticket.subject(),
-                ticket.description(), ticket.priority(), ticket.createdAt()));
+                ticket.description(), ticket.priority(), tier, ticket.createdAt()));
         opened.increment();
         return detail(ticket);
     }
@@ -141,6 +145,13 @@ public class TicketService {
     @Transactional(readOnly = true)
     public TicketDetail get(CurrentUser caller, UUID ticketId) {
         return detail(load(caller, ticketId));
+    }
+
+    /** By the number people use ("#42"): AI assistants are asked about tickets that way (Phase 19). Same rule as by id. */
+    @Transactional(readOnly = true)
+    public TicketDetail getByNumber(CurrentUser caller, long number) {
+        return tickets.findByNumber(number).map(t -> get(caller, t.id()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
     }
 
     /** For other features attached to a ticket (attachments, AI): throws 404 if the caller may not see it. */
@@ -229,6 +240,34 @@ public class TicketService {
         return detail(ticket);
     }
 
+    /**
+     * TK-8: close a duplicate and point it at the ticket that continues. Same customer only (otherwise the merge note
+     * would tell one customer about another's ticket), and neither may be closed already. Messages stay where they are:
+     * they belong to the Conversation service, and the duplicate stays readable through its link.
+     */
+    @Transactional
+    public TicketDetail merge(CurrentUser caller, UUID ticketId, long intoNumber) {
+        requireStaff(caller);
+        Ticket duplicate = load(caller, ticketId);
+        Ticket target = tickets.findByNumber(intoNumber)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket #" + intoNumber + " not found"));
+        if (target.id().equals(duplicate.id())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A ticket can't be merged into itself");
+        }
+        if (!target.requesterId().equals(duplicate.requesterId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only tickets of the same customer can be merged");
+        }
+        if (duplicate.status() == TicketStatus.CLOSED || target.status() == TicketStatus.CLOSED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Closed tickets can't be merged");
+        }
+        duplicate.markMergedInto(target);
+        move(duplicate, TicketStatus.CLOSED, caller.tenantId(), caller.id());
+        target.touch();
+        events.publishEvent(new TicketMerged(caller.tenantId(), duplicate.id(), duplicate.number(), target.id(), target.number(),
+                caller.id(), Instant.now()));
+        return detail(duplicate);
+    }
+
     /** For system jobs (emails, alerts) that run without a logged-in user; the tenant must already be bound. */
     @Transactional(readOnly = true)
     public Optional<TicketRef> findRef(UUID ticketId) {
@@ -270,7 +309,8 @@ public class TicketService {
         return new TicketDetail(t.id(), t.number(), t.subject(), t.description(), t.status(), t.priority(),
                 t.requesterId(), nameOf(people, t.requesterId()), t.assigneeId(),
                 t.assigneeId() == null ? null : nameOf(people, t.assigneeId()),
-                t.createdAt(), t.updatedAt(), t.resolvedAt(), t.rating(), t.ratingComment());
+                t.createdAt(), t.updatedAt(), t.resolvedAt(), t.rating(), t.ratingComment(),
+                t.tier(), t.mergedIntoId(), t.mergedIntoNumber());
     }
 
     private static TicketSummary summary(Ticket t, Map<UUID, Person> people) {

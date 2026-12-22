@@ -1,5 +1,6 @@
 package com.supportflow.tickets;
 
+import com.supportflow.web.CustomerTier;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -45,6 +46,15 @@ class Ticket {
     @Column(nullable = false, updatable = false)
     private UUID requesterId;
 
+    /** SL-1: the requester's tier at opening time. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false)
+    private CustomerTier tier = CustomerTier.STANDARD;
+
+    /** TK-8: set when this ticket was merged into another (it is then CLOSED). */
+    private @Nullable UUID mergedIntoId;
+    private @Nullable Long mergedIntoNumber;
+
     private @Nullable UUID assigneeId;
 
     @Column(nullable = false, updatable = false)
@@ -65,11 +75,17 @@ class Ticket {
     protected Ticket() {
     }
 
-    Ticket(long number, String subject, String description, UUID requesterId) {
+    Ticket(long number, String subject, String description, UUID requesterId, CustomerTier tier) {
         this.number = number;
         this.subject = subject;
         this.description = description;
         this.requesterId = requesterId;
+        this.tier = tier;
+    }
+
+    void markMergedInto(Ticket target) {
+        mergedIntoId = target.id;
+        mergedIntoNumber = target.number;
     }
 
     void moveTo(TicketStatus next) {
@@ -113,4 +129,7 @@ class Ticket {
     @Nullable Instant resolvedAt() { return resolvedAt; }
     @Nullable Integer rating() { return rating; }
     @Nullable String ratingComment() { return ratingComment; }
+    CustomerTier tier() { return tier; }
+    @Nullable UUID mergedIntoId() { return mergedIntoId; }
+    @Nullable Long mergedIntoNumber() { return mergedIntoNumber; }
 }

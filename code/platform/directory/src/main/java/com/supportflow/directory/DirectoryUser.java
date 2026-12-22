@@ -1,5 +1,6 @@
 package com.supportflow.directory;
 
+import com.supportflow.web.CustomerTier;
 import org.jspecify.annotations.Nullable;
 import com.supportflow.web.Role;
 import jakarta.persistence.Column;
@@ -30,6 +31,9 @@ class DirectoryUser {
     @Enumerated(EnumType.STRING)
     private Role role;
 
+    @Enumerated(EnumType.STRING)
+    private CustomerTier tier = CustomerTier.STANDARD;
+
     protected DirectoryUser() {
     }
 
@@ -37,14 +41,15 @@ class DirectoryUser {
         this.id = id;
     }
 
-    void update(String username, String email, String name, Role role) {
+    void update(String username, @Nullable String email, String name, Role role, CustomerTier tier) {
         this.username = username;
         this.email = email;
         this.name = name;
         this.role = role;
+        this.tier = tier;
     }
 
     Person toPerson() {
-        return new Person(id, username, email, name, role);
+        return new Person(id, username, email, name, role, tier);
     }
 }

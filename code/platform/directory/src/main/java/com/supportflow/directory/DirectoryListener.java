@@ -1,5 +1,6 @@
 package com.supportflow.directory;
 
+import com.supportflow.web.CustomerTier;
 import org.jspecify.annotations.Nullable;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import com.supportflow.tenancy.TenantContext;
@@ -27,14 +28,16 @@ class DirectoryListener {
     }
 
     /** Identity's UserUpserted, as this service reads it (its own copy of the contract, not Identity's class). */
-    record UserUpserted(UUID tenantId, UUID userId, String username, @Nullable String email, String name, Role role) {
+    record UserUpserted(UUID tenantId, UUID userId, String username, @Nullable String email, String name, Role role,
+                        @Nullable CustomerTier tier) { // null in messages from before SL-1
     }
 
     @KafkaListener(topics = "supportflow.users", groupId = "${spring.application.name}-directory")
     void on(ConsumerRecord<String, String> record) { // raw record: the shared converter would parse the JSON itself
         UserUpserted e = json.readValue(record.value(), UserUpserted.class);
         TenantContext.callAs(e.tenantId(), () -> {
-            directory.upsert(e.userId(), e.username(), e.email(), e.name(), e.role());
+            directory.upsert(e.userId(), e.username(), e.email(), e.name(), e.role(),
+                    e.tier() == null ? CustomerTier.STANDARD : e.tier());
             return null;
         });
     }

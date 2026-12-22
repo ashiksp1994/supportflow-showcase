@@ -1,5 +1,6 @@
 package com.supportflow.identity;
 
+import com.supportflow.web.CustomerTier;
 import com.supportflow.web.Role;
 import org.jspecify.annotations.Nullable;
 import jakarta.persistence.Column;
@@ -51,6 +52,14 @@ class UserAccount {
 
     /** A demo account whose password is public: it can't be changed or reset. */
     private boolean shared;
+
+    /** SL-1: clients only; decides their SLA targets. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private CustomerTier tier = CustomerTier.STANDARD;
+
+    /** OP-1: set by the super admin. A suspended account can't sign in (password or SSO) or refresh its session. */
+    private boolean suspended;
 
     private byte @Nullable [] totpSecret;
 
@@ -129,7 +138,20 @@ class UserAccount {
     }
 
     UserView toView() {
-        return new UserView(id, username, email, name, role, mustChangePassword);
+        return new UserView(id, username, email, name, role, mustChangePassword, tier, suspended);
+    }
+
+    /** The user as other services' directories copy it (supportflow.users). */
+    IdentityEvents.UserUpserted upserted() {
+        return new IdentityEvents.UserUpserted(tenantId, id, username, email, name, role, tier);
+    }
+
+    void changeTier(CustomerTier next) {
+        tier = next;
+    }
+
+    void suspend(boolean value) {
+        suspended = value;
     }
 
     UUID id() { return id; }
@@ -141,6 +163,8 @@ class UserAccount {
     String username() { return username; }
     boolean mustChangePassword() { return mustChangePassword; }
     boolean shared() { return shared; }
+    boolean suspended() { return suspended; }
+    CustomerTier tier() { return tier; }
     boolean totpConfirmed() { return totpConfirmed; }
     byte @Nullable [] totpSecret() { return totpSecret; }
 }

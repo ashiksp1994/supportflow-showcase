@@ -1,5 +1,6 @@
 package com.supportflow.tickets;
 
+import com.supportflow.web.CustomerTier;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
@@ -15,7 +16,7 @@ public final class TicketEvents {
     }
 
     /** Every ticket event names its ticket: it is the Kafka message key, so one ticket's events stay in order. */
-    public sealed interface TicketEvent permits TicketCreated, StatusChanged, PriorityChanged, Assigned, CsatSubmitted {
+    public sealed interface TicketEvent permits TicketCreated, StatusChanged, PriorityChanged, Assigned, CsatSubmitted, TicketMerged {
         UUID tenantId();
 
         UUID ticketId();
@@ -24,9 +25,18 @@ public final class TicketEvents {
     /**
      * Carries the text itself ("event-carried state transfer"): consumers in other services (AI Intelligence) can act
      * without calling back. So supportflow.tickets holds customer text: its retention is a privacy setting.
+     * tier: the requester's tier at opening (SL-1): it picks the SLA targets, and AI Intelligence mentions it (AI-7).
      */
     public record TicketCreated(UUID tenantId, UUID ticketId, long number, UUID requesterId, String subject,
-                                String description, TicketPriority priority, Instant at) implements TicketEvent {
+                                String description, TicketPriority priority, CustomerTier tier, Instant at) implements TicketEvent {
+    }
+
+    /**
+     * TK-8: ticket #number (a duplicate) was merged into #intoNumber; it is CLOSED (a StatusChanged is published too).
+     * Conversation adds an internal note to the target. Both tickets belong to the same customer.
+     */
+    public record TicketMerged(UUID tenantId, UUID ticketId, long number, UUID intoTicketId, long intoNumber,
+                               UUID actorId, Instant at) implements TicketEvent {
     }
 
     /**

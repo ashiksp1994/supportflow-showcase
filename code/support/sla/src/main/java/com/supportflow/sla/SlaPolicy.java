@@ -1,6 +1,7 @@
 package com.supportflow.sla;
 
 import com.supportflow.tickets.TicketPriority;
+import com.supportflow.web.CustomerTier;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -11,7 +12,7 @@ import org.hibernate.annotations.TenantId;
 
 import java.util.UUID;
 
-/** SL-1: targets per priority. Per customer tier comes later, when customers have tiers. */
+/** SL-1: targets per customer tier and priority. SL-5: counted 24/7 or in business hours. */
 @Entity
 @Table(name = "sla_policies")
 class SlaPolicy {
@@ -25,30 +26,33 @@ class SlaPolicy {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, updatable = false)
+    private CustomerTier tier;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false)
     private TicketPriority priority;
 
     private int firstResponseMinutes;
-
     private int resolutionMinutes;
+    private boolean businessHours;
 
     protected SlaPolicy() {
     }
 
-    SlaPolicy(TicketPriority priority, int firstResponseMinutes, int resolutionMinutes) {
+    SlaPolicy(CustomerTier tier, TicketPriority priority) {
+        this.tier = tier;
         this.priority = priority;
-        update(firstResponseMinutes, resolutionMinutes);
     }
 
-    void update(int firstResponseMinutes, int resolutionMinutes) {
+    void update(int firstResponseMinutes, int resolutionMinutes, boolean businessHours) {
         this.firstResponseMinutes = firstResponseMinutes;
         this.resolutionMinutes = resolutionMinutes;
+        this.businessHours = businessHours;
     }
 
+    CustomerTier tier() { return tier; }
     TicketPriority priority() { return priority; }
     int firstResponseMinutes() { return firstResponseMinutes; }
     int resolutionMinutes() { return resolutionMinutes; }
-
-    int minutesFor(SlaKind kind) {
-        return kind == SlaKind.FIRST_RESPONSE ? firstResponseMinutes : resolutionMinutes;
-    }
+    boolean businessHours() { return businessHours; }
 }

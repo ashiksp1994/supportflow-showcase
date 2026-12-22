@@ -1,5 +1,7 @@
 package com.supportflow.directory;
 
+import org.jspecify.annotations.Nullable;
+import com.supportflow.web.CustomerTier;
 import com.supportflow.web.Role;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,9 +46,9 @@ public class UserDirectory {
 
     /** Call inside TenantContext. Idempotent: a repeated or replayed message just writes the same values again. */
     @Transactional
-    void upsert(UUID userId, String username, String email, String name, Role role) {
+    void upsert(UUID userId, String username, @Nullable String email, String name, Role role, CustomerTier tier) {
         DirectoryUser user = users.findById(userId).orElseGet(() -> new DirectoryUser(userId));
-        user.update(username, email, name, role);
+        user.update(username, email, name, role, tier);
         users.save(user);
     }
 }

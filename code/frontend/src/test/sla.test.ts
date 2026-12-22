@@ -4,7 +4,8 @@ import { formatDuration, liveState, mostUrgent } from '@/lib/sla'
 
 const NOW = Date.parse('2026-12-08T12:00:00Z')
 const timer = (over: Partial<TimerView>): TimerView => ({
-  ticketId: 't1', kind: 'RESOLUTION', state: 'ON_TRACK', targetMinutes: 100, dueAt: '2026-12-08T13:00:00Z', ...over,
+  ticketId: 't1', kind: 'RESOLUTION', state: 'ON_TRACK', targetMinutes: 100, dueAt: '2026-12-08T13:00:00Z',
+  tier: 'STANDARD', businessHours: false, ...over,
 })
 
 describe('sla helpers', () => {

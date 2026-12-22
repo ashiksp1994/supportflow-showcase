@@ -11,6 +11,7 @@ import { SlaSettingsPage } from '@/pages/SlaSettingsPage'
 import { KnowledgePage } from '@/pages/KnowledgePage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { PlatformPage } from '@/pages/PlatformPage'
+import { OperationsPage } from '@/pages/OperationsPage'
 import { AdminsPage } from '@/pages/AdminsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { AuditPage } from '@/pages/AuditPage'
@@ -24,9 +25,10 @@ const landingRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   // validateSearch types the query string: ?mode=forgot&redirect=/tickets/123
-  validateSearch: (search: Record<string, unknown>): { mode?: AuthMode; redirect?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { mode?: AuthMode; redirect?: string; sso?: 'failed' } => ({
     mode: ['login', 'forgot'].includes(search.mode as string) ? (search.mode as AuthMode) : undefined,
     redirect: typeof search.redirect === 'string' ? search.redirect : undefined,
+    sso: search.sso === 'failed' ? 'failed' : undefined, // back from Google/Microsoft without a session (ON-5)
   }),
   component: LandingPage,
 })
@@ -59,6 +61,7 @@ const ticketsRoute = createRoute({ getParentRoute: () => appRoute, path: '/ticke
 const ticketRoute = createRoute({ getParentRoute: () => appRoute, path: '/tickets/$ticketId', component: TicketPage })
 const platformRoute = createRoute({ getParentRoute: () => appRoute, path: '/platform', component: PlatformPage })
 const adminsRoute = createRoute({ getParentRoute: () => appRoute, path: '/admins', component: AdminsPage })
+const operationsRoute = createRoute({ getParentRoute: () => appRoute, path: '/operations', component: OperationsPage })
 const peopleRoute = createRoute({ getParentRoute: () => appRoute, path: '/people', component: PeoplePage })
 const aiRoute = createRoute({ getParentRoute: () => appRoute, path: '/settings/ai', component: AiUsagePage })
 const dashboardRoute = createRoute({ getParentRoute: () => appRoute, path: '/reports', component: DashboardPage })
@@ -80,7 +83,7 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   resetPasswordRoute,
   helpRoute,
-  appRoute.addChildren([adminsRoute, platformRoute, ticketsRoute, ticketRoute, peopleRoute, knowledgeRoute, slaRoute, aiRoute, dashboardRoute, auditRoute, approvalsRoute]),
+  appRoute.addChildren([adminsRoute, operationsRoute, platformRoute, ticketsRoute, ticketRoute, peopleRoute, knowledgeRoute, slaRoute, aiRoute, dashboardRoute, auditRoute, approvalsRoute]),
 ])
 
 export const router = createRouter({ routeTree })

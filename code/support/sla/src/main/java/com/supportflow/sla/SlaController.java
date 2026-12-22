@@ -1,5 +1,14 @@
 package com.supportflow.sla;
 
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import java.time.LocalTime;
+import java.time.DateTimeException;
+import java.time.DayOfWeek;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotBlank;
+import com.supportflow.sla.SlaService.ScheduleView;
+import com.supportflow.web.CustomerTier;
 import com.supportflow.sla.SlaService.PolicyView;
 import com.supportflow.sla.SlaTimer.TimerView;
 import jakarta.validation.Valid;
@@ -27,9 +36,15 @@ class SlaController {
 
     private static final int ONE_YEAR = 365 * 24 * 60;
 
-    record PolicyUpdate(@NotNull TicketPriority priority,
+    record PolicyUpdate(@NotNull CustomerTier tier, @NotNull TicketPriority priority,
                         @Min(1) @Max(ONE_YEAR) int firstResponseMinutes,
-                        @Min(1) @Max(ONE_YEAR) int resolutionMinutes) {
+                        @Min(1) @Max(ONE_YEAR) int resolutionMinutes,
+                        boolean businessHours) {
+    }
+
+    /** timeZone: an IANA id such as Europe/Prague. */
+    record ScheduleUpdate(@NotBlank @Size(max = 64) String timeZone, @NotEmpty @Size(max = 7) List<@NotNull DayOfWeek> days,
+                          @NotNull LocalTime start, @NotNull LocalTime end) {
     }
 
     private final SlaService sla;
@@ -45,9 +60,25 @@ class SlaController {
 
     @PutMapping("/policies")
     @PreAuthorize("hasRole('TENANT_ADMIN')")
-    List<PolicyView> updateSlaPolicies(@RequestBody @Size(max = 4) List<@Valid PolicyUpdate> updates) {
-        return sla.updatePolicies(updates.stream()
-                .map(u -> new PolicyView(u.priority(), u.firstResponseMinutes(), u.resolutionMinutes())).toList());
+    List<PolicyView> updateSlaPolicies(@RequestBody @Size(max = 12) List<@Valid PolicyUpdate> updates) {
+        return sla.updatePolicies(updates.stream().map(u -> new PolicyView(u.tier(), u.priority(), u.firstResponseMinutes(),
+                u.resolutionMinutes(), u.businessHours())).toList());
+    }
+
+    /** SL-5: the working week that business-hours policies count. */
+    @GetMapping("/schedule")
+    ScheduleView getSlaSchedule() {
+        return sla.schedule();
+    }
+
+    @PutMapping("/schedule")
+    @PreAuthorize("hasRole('TENANT_ADMIN')")
+    ScheduleView updateSlaSchedule(@Valid @RequestBody ScheduleUpdate req) {
+        try {
+            return sla.updateSchedule(new ScheduleView(req.timeZone(), req.days(), req.start(), req.end()));
+        } catch (DateTimeException | IllegalArgumentException e) { // unknown zone, or start not before end
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
     }
 
     /** SL-2: clocks for a page of tickets in one call (the queue passes the ids it is showing). */

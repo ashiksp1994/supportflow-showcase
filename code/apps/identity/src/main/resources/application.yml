@@ -52,6 +52,23 @@ springdoc:
 supportflow:
   web:
     base-url: ${SUPPORTFLOW_WEB_BASE_URL:http://localhost:5173}   # where links in emails point
+  # Phase 19: AI assistants (MCP) sign in here with OAuth 2.1 (docs/mcp.md). Off until the MCP server's secret is set.
+  assistants:
+    issuer: ${SUPPORTFLOW_PUBLIC_URL:http://localhost:8088}   # the site's public address, as assistants see it
+    mcp-server-secret: ${SUPPORTFLOW_ASSISTANTS_MCP_SERVER_SECRET:}   # hashed, e.g. {bcrypt}$2a$...
+  # ON-5: "Sign in with Google / Microsoft". Each provider is on only when its client id is set (docs/deployment.md).
+  # Microsoft is limited to the company's own Entra directory (its tenant id), so its email needs no email_verified claim.
+  sso:
+    providers:
+      google:
+        client-id: ${SUPPORTFLOW_SSO_GOOGLE_CLIENT_ID:}
+        client-secret: ${SUPPORTFLOW_SSO_GOOGLE_CLIENT_SECRET:}
+        issuer-uri: https://accounts.google.com
+      microsoft:
+        client-id: ${SUPPORTFLOW_SSO_MICROSOFT_CLIENT_ID:}
+        client-secret: ${SUPPORTFLOW_SSO_MICROSOFT_CLIENT_SECRET:}
+        issuer-uri: https://login.microsoftonline.com/${SUPPORTFLOW_SSO_MICROSOFT_TENANT_ID:organizations}/v2.0
+        directory-verifies-email: true
   security:
     public-paths: [/api/auth/**, /.well-known/jwks.json, /api/platform/branding, /api/platform/images/*, /error, /actuator/health/**, /v3/api-docs/**, /swagger-ui/**, /swagger-ui.html]
   # The company and its first admin accounts, created at the first start (every environment). Passwords come from

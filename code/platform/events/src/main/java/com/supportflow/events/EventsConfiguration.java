@@ -1,5 +1,6 @@
 package com.supportflow.events;
 
+import org.springframework.context.annotation.Import;
 import org.apache.kafka.common.config.TopicConfig;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
@@ -38,6 +39,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * recorded in event_publication; a listener that throws leaves its row incomplete, and this job retries it.
  */
 @AutoConfiguration
+@Import(OpsController.class)
 @EnableAsync
 @EnableScheduling
 @EnableSchedulerLock(defaultLockAtMostFor = "PT5M") // if an instance dies holding a lock, it frees itself after 5 min

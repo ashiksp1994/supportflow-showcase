@@ -109,8 +109,7 @@ class InstallationSetup implements ApplicationRunner {
      */
     private void republish(UUID company) {
         TenantContext.callAs(company, () -> tx.execute(status -> {
-            users.findAllByOrderByNameAsc().forEach(u -> events.publishEvent(
-                    new IdentityEvents.UserUpserted(u.tenantId(), u.id(), u.username(), u.email(), u.name(), u.role())));
+            users.findAllByOrderByNameAsc().forEach(u -> events.publishEvent(u.upserted()));
             settings.republish(company);
             return null;
         }));

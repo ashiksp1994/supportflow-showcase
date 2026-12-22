@@ -1,6 +1,7 @@
 package com.supportflow.identity;
 
 import org.jspecify.annotations.Nullable;
+import com.supportflow.web.CustomerTier;
 import com.supportflow.web.Role;
 
 import java.util.Map;
@@ -25,9 +26,10 @@ public final class IdentityEvents {
     /**
      * The current state of a user, for other services' user directories (supportflow.users, compacted, keyed by user:
      * Kafka keeps the newest per user, so a new service reads the topic from the start and has every user).
-     * Personal data (email) by design: services that email people need it.
+     * Personal data (email) by design: services that email people need it. tier: SL-1 (clients; STANDARD otherwise).
      */
-    public record UserUpserted(UUID tenantId, UUID userId, String username, @Nullable String email, String name, Role role) {
+    public record UserUpserted(UUID tenantId, UUID userId, String username, @Nullable String email, String name, Role role,
+                               CustomerTier tier) {
     }
 
     public record UserRegistered(UUID tenantId, UUID userId, String username, Role role) implements IdentityEvent {
@@ -73,5 +75,17 @@ public final class IdentityEvents {
     }
 
     public record RefreshTokenReuseDetected(UUID tenantId, UUID userId) implements IdentityEvent {
+    }
+
+    /** OP-1: the super admin suspended (or reactivated) an account. Suspending also signs it out everywhere. */
+    public record AccountSuspended(UUID tenantId, UUID actorId, UUID userId, String username, boolean suspended) implements IdentityEvent {
+    }
+
+    /** OP-1: the super admin revoked every session of an account ("sign out everywhere"). */
+    public record SessionsRevoked(UUID tenantId, UUID actorId, UUID userId, String username) implements IdentityEvent {
+    }
+
+    /** SL-1: the ticket admin changed a client's tier (new tickets use it; open ones keep the tier they were opened with). */
+    public record TierChanged(UUID tenantId, UUID actorId, UUID userId, String username, CustomerTier tier) implements IdentityEvent {
     }
 }

@@ -8,14 +8,15 @@ Removing or renaming one is a breaking change: add a new field (or event) instea
 
 | eventType | Fields |
 |---|---|
-| `TicketCreated` | tenantId, ticketId, number, requesterId, subject, **description**, priority, at |
+| `TicketCreated` | tenantId, ticketId, number, requesterId, subject, **description**, priority, tier (the client's support plan then: ENTERPRISE, BUSINESS, STANDARD; missing in events before Phase 18), at |
 | `StatusChanged` | tenantId, ticketId, number, actorId, from, to, at |
 | `PriorityChanged` | tenantId, ticketId, number, actorId, from, to, at |
 | `Assigned` | tenantId, ticketId, number, actorId, assigneeId (nullable) |
 | `CsatSubmitted` | tenantId, ticketId, number, actorId, rating (1-5), at (the comment stays in Ticket) |
+| `TicketMerged` | tenantId, ticketId (the duplicate, now CLOSED), number, intoTicketId, intoNumber, actorId, at |
 
 Carries customer text (event-carried state transfer), so the topic's retention is also a privacy setting.
-Consumers: Conversation (group `conversation`: its copy of who may write and whether the ticket is closed),
+Consumers: Conversation (group `conversation`: its copy of who may write and whether the ticket is closed; `TicketMerged` adds an internal note to the continuing ticket),
 AI Intelligence (group `intelligence`), Integration (group `integration-webhooks`: webhooks), Ticket's reporting
 read model (group `ticket-reporting`). Messages Intelligence can't read go to `supportflow.tickets.dlt` with headers
 `error` and `source` (topic[partition]@offset).
@@ -35,7 +36,7 @@ Consumers: Ticket's reporting read model (group `ticket-reporting`: first respon
 
 | eventType | Fields |
 |---|---|
-| `UserUpserted` | tenantId, userId, username, email, name, role |
+| `UserUpserted` | tenantId, userId, username, email, name, role, tier (missing = STANDARD) |
 
 Compacted: Kafka keeps at least the newest message per user, so a new consumer group reading from the beginning gets
 every user (a full copy, no "export users" job). Holds personal data (email): delete a user by publishing a tombstone
@@ -47,7 +48,7 @@ every user (a full copy, no "export users" job). Holds personal data (email): de
 | eventType | Fields |
 |---|---|
 | `UserRegistered` | tenantId, userId, username, role |
-| `LoginSucceeded` | tenantId, userId, username, role, ip, userAgent |
+| `LoginSucceeded` | tenantId, userId, username, role, ip, userAgent (`SSO google · …` / `SSO microsoft · …` for single sign-on) |
 | `LoginFailed` | tenantId, username, accountLocked, ip |
 | `DemoCodeRequested` | tenantId, codeId, email (the code itself is created when the email is sent) |
 | `DemoSignupVerified` | tenantId, userId, email, role, newAccount, ip, userAgent |
@@ -55,8 +56,20 @@ every user (a full copy, no "export users" job). Holds personal data (email): de
 | `RefreshTokenReuseDetected` | tenantId, userId |
 | `AccountCreated` | tenantId, actorId (the admin), userId, username, role |
 | `PlatformSettingsSaved` | tenantId, actorId |
+| `AccountSuspended` | tenantId, actorId, userId, username, suspended (false = reactivated) |
+| `SessionsRevoked` | tenantId, actorId, userId, username ("sign out everywhere") |
+| `TierChanged` | tenantId, actorId, userId, username, tier |
 
 Consumers: Ticket's audit trail (group `ticket-audit`).
+
+## `supportflow.mcp`: produced by the MCP server (Java), key = userId
+
+| eventType | Fields |
+|---|---|
+| `ToolCalled` | tenantId, userId (the person the assistant acts for), tool, ticketNumber (or null), client (the assistant's registered name), at |
+
+Sent directly, not through an outbox (the MCP server has no database): a broker outage loses entries (logged).
+Consumers: Ticket's audit trail (group `ticket-audit`), as `mcp.tool_called`.
 
 ## `supportflow.sla`: produced by Ticket's SLA module (Java), key = ticketId
 

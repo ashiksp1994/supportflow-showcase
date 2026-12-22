@@ -23,7 +23,7 @@ class SlaTicketListener {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(TicketCreated e) {
-        inTenant(e.tenantId(), () -> sla.ticketCreated(e.ticketId(), e.number(), e.priority(), e.at()));
+        inTenant(e.tenantId(), () -> sla.ticketCreated(e.ticketId(), e.number(), e.priority(), e.tier(), e.at()));
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)

@@ -124,9 +124,9 @@ class TicketEventProcessor:
         tenant, ticket = UUID(e["tenantId"]), UUID(e["ticketId"])
         with self._pool.connection() as conn:
             if event_type == "TicketCreated":
-                conn.execute("insert into ticket (ticket_id, tenant_id, number, subject, created_at, requester_id) "
-                             "values (%s, %s, %s, %s, %s, %s) on conflict do nothing",
-                             (ticket, tenant, e["number"], e["subject"], e["at"], e["requesterId"]))
+                conn.execute("insert into ticket (ticket_id, tenant_id, number, subject, created_at, requester_id, tier) "
+                             "values (%s, %s, %s, %s, %s, %s, %s) on conflict do nothing",
+                             (ticket, tenant, e["number"], e["subject"], e["at"], e["requesterId"], e.get("tier")))
                 message_id = ticket  # the opening description counts as the first customer message
                 conn.execute("insert into message (id, ticket_id, by_staff, body, at) values (%s, %s, false, %s, %s) "
                              "on conflict do nothing", (message_id, ticket, e["description"], e["at"]))
@@ -176,7 +176,7 @@ class TicketEventProcessor:
             return
         row, turns, history = context
         result = analyze_ticket(tenant, row["subject"], turns, self._knowledge, self._llm,
-                                self._settings.min_similarity, history)
+                                self._settings.min_similarity, history, row["tier"])
         self._publish(ticket, "TicketAnalyzed", {
             "tenantId": str(tenant), "ticketId": str(ticket), "triggerId": str(message_id),
             "summary": result.summary, "actions": result.actions,
@@ -197,7 +197,7 @@ class TicketEventProcessor:
         row, turns, history = context
         # No transaction or connection is held during the slow HTTP + LLM calls.
         draft = draft_reply(tenant, row["subject"], turns, self._knowledge, self._llm, self._settings.min_similarity,
-                            history)
+                            history, row["tier"])
         event = {
             "tenantId": str(tenant), "ticketId": str(ticket), "triggerId": str(message_id),
             "outcome": draft.outcome, "reply": draft.reply, "citations": draft.citations,

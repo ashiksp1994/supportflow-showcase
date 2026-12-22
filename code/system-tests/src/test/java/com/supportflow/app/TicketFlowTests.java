@@ -189,6 +189,35 @@ class TicketFlowTests {
 
     // ---- helpers ----
 
+    @Test
+    void duplicatesMergeIntoATicketOfTheSameCustomer() { // TK-8
+        String first = openTicket(chris, "Can't sign in");
+        String duplicate = openTicket(chris, "Sign-in broken");
+        String danas = openTicket(dana, "Invoice question");
+        long firstNumber = number(agent, first);
+        String into = "{\"intoNumber\":" + firstNumber + "}";
+
+        assertThat(api.postJson("/api/tickets/" + duplicate + "/merge", into, chris.accessToken())).as("staff only").hasStatus(403);
+        assertThat(api.postJson("/api/tickets/" + danas + "/merge", into, agent.accessToken()))
+                .as("another customer's ticket would leak through the merge note").hasStatus(409);
+        assertThat(api.postJson("/api/tickets/" + first + "/merge", into, agent.accessToken())).hasStatus(400);
+        assertThat(api.postJson("/api/tickets/" + duplicate + "/merge", "{\"intoNumber\":999999}", agent.accessToken())).hasStatus(404);
+
+        var merged = api.postJson("/api/tickets/" + duplicate + "/merge", into, agent.accessToken());
+        assertThat(merged).hasStatusOk();
+        assertThat((String) JsonPath.read(Api.body(merged), "$.status")).isEqualTo("CLOSED");
+        assertThat(((Number) JsonPath.read(Api.body(merged), "$.mergedIntoNumber")).longValue()).isEqualTo(firstNumber);
+
+        // Conversation: the continuing ticket gets an internal note (staff only); the duplicate is closed for writing.
+        api.awaitRow("select count(*) from messages where ticket_id = ?::uuid and internal", first);
+        assertThat(Api.body(api.get("/api/tickets/" + first + "/messages", agent.accessToken()))).contains("was merged into this ticket");
+        assertThat(Api.body(api.get("/api/tickets/" + first + "/messages", chris.accessToken()))).doesNotContain("merged");
+        api.awaitRow("select count(*) from conversation_tickets where id = ?::uuid and status = 'CLOSED'", duplicate);
+        assertThat(api.postJson("/api/tickets/" + duplicate + "/messages", """
+                {"body":"Hello?","internal":false}""", chris.accessToken())).hasStatus(409);
+        assertThat(api.postJson("/api/tickets/" + duplicate + "/merge", into, agent.accessToken())).as("already closed").hasStatus(409);
+    }
+
     private String openTicket(Api.Session customer, String subject) {
         var result = api.postJson("/api/tickets", """
                 {"subject":"%s","description":"Details for %s"}""".formatted(subject, subject), customer.accessToken());

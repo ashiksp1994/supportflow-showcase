@@ -8,6 +8,7 @@ import com.supportflow.tickets.TicketEvents.CsatSubmitted;
 import com.supportflow.tickets.TicketEvents.PriorityChanged;
 import com.supportflow.tickets.TicketEvents.StatusChanged;
 import com.supportflow.tickets.TicketEvents.TicketCreated;
+import com.supportflow.tickets.TicketEvents.TicketMerged;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -50,6 +51,11 @@ class TicketAuditTrail {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(CsatSubmitted e) {
         record(e.tenantId(), AuditRecord.of(e.actorId(), "ticket.rated", "ticket", e.ticketId(), "#" + e.number() + " " + e.rating() + "/5"));
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(TicketMerged e) {
+        record(e.tenantId(), AuditRecord.of(e.actorId(), "ticket.merged", "ticket", e.ticketId(), "#" + e.number() + " -> #" + e.intoNumber()));
     }
 
     private void record(UUID tenantId, AuditRecord record) {

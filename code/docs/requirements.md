@@ -219,6 +219,6 @@ mobile apps, public marketplace/integrations.
 |---|---|---|
 | 1 | Customer accounts? | **Account required.** Every ticket is tied to a known customer, so history can be tracked and used for personalised AI replies (AI-7). |
 | 2 | Supervisor a separate role? | **Yes.** Roles: `CUSTOMER`, `AGENT`, `SUPERVISOR`, `TENANT_ADMIN`, plus `PLATFORM_OPERATOR`. |
-| 3 | SLA clock | **24/7 for MVP**; business hours later (SL-5). |
+| 3 | SLA clock | **24/7 for MVP**; business hours added in Phase 18 (SL-5), chosen per policy. |
 | 4 | LLM provider | **Provider-agnostic** (AI-8). Must support hosted APIs (Claude, OpenAI, Gemini, …) and self-hosted open models (e.g. Llama via Ollama/vLLM). Options evaluated in Phase 6. |
 | 5 | Keep pricing section? | **Yes.** |

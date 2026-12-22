@@ -1,5 +1,6 @@
 package com.supportflow.sla;
 
+import com.supportflow.web.CustomerTier;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -14,8 +15,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * One deadline of one ticket. The clock runs from {@code startedAt}, minus any time spent paused:
- * <pre>dueAt = startedAt + target + pausedSeconds</pre>
+ * One deadline of one ticket. The clock runs from {@code startedAt}, minus any time spent paused, counted in the
+ * timer's calendar (24/7, or business hours when its policy says so):
+ * <pre>dueAt = calendar.plus(startedAt, target + pausedSeconds)</pre>
  * {@code warnAt} (80% used) and {@code dueAt} are stored, not computed, so the scanner can find work with an index.
  */
 @Entity
@@ -44,7 +46,16 @@ class SlaTimer {
     @Column(nullable = false, updatable = false)
     private Instant startedAt;
 
+    /** SL-1: the requester's tier when the ticket was opened. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false)
+    private CustomerTier tier;
+
+    /** SL-5: counted in business hours (the policy's choice when the target was last set). */
+    private boolean businessHours;
+
     private int targetMinutes;
+    /** Paused time in this timer's calendar: a weekend inside a pause doesn't count twice. */
     private long pausedSeconds;
     private @Nullable Instant pausedAt;
 
@@ -61,12 +72,14 @@ class SlaTimer {
     protected SlaTimer() {
     }
 
-    SlaTimer(UUID ticketId, long ticketNumber, SlaKind kind, Instant startedAt, int targetMinutes) {
+    SlaTimer(UUID ticketId, long ticketNumber, SlaKind kind, CustomerTier tier, Instant startedAt, int targetMinutes,
+             boolean businessHours, SlaCalendar calendar) {
         this.ticketId = ticketId;
         this.ticketNumber = ticketNumber;
         this.kind = kind;
+        this.tier = tier;
         this.startedAt = startedAt;
-        retarget(targetMinutes, startedAt);
+        retarget(targetMinutes, businessHours, startedAt, calendar);
     }
 
     void pause(Instant at) {
@@ -75,11 +88,11 @@ class SlaTimer {
         }
     }
 
-    void resume(Instant at) {
+    void resume(Instant at, SlaCalendar calendar) {
         if (pausedAt != null) {
-            pausedSeconds += Math.max(0, Duration.between(pausedAt, at).toSeconds());
+            pausedSeconds += calendar.between(pausedAt, at).toSeconds();
             pausedAt = null;
-            recompute(at);
+            recompute(at, calendar);
         }
     }
 
@@ -100,21 +113,28 @@ class SlaTimer {
         metAt = null;
     }
 
-    /** Priority changed: new target. Warnings/breaches that are no longer true are cleared. */
-    void retarget(int minutes, Instant now) {
+    /**
+     * New target (priority changed). Warnings/breaches that are no longer true are cleared. ponytail: if the policy
+     * switches between 24/7 and business hours, earlier paused time keeps the old calendar's count (rare, minutes off).
+     */
+    void retarget(int minutes, boolean businessHours, Instant now, SlaCalendar calendar) {
         targetMinutes = minutes;
-        recompute(now);
+        this.businessHours = businessHours;
+        recompute(now, calendar);
     }
 
-    private void recompute(Instant now) {
+    private void recompute(Instant now, SlaCalendar calendar) {
         Duration target = Duration.ofMinutes(targetMinutes);
-        dueAt = startedAt.plus(target).plusSeconds(pausedSeconds);
-        warnAt = dueAt.minus(target.multipliedBy(Math.round((1 - WARN_AT) * 100)).dividedBy(100));
+        Duration paused = Duration.ofSeconds(pausedSeconds);
+        dueAt = calendar.plus(startedAt, target.plus(paused));
+        warnAt = calendar.plus(startedAt, target.multipliedBy(Math.round(WARN_AT * 100)).dividedBy(100).plus(paused));
         if (now.isBefore(warnAt)) warnedAt = null;
         if (now.isBefore(dueAt)) breachedAt = null;
     }
 
     SlaKind kind() { return kind; }
+    CustomerTier tier() { return tier; }
+    boolean businessHours() { return businessHours; }
 
     TimerView toView(Instant now) {
         SlaState state;
@@ -123,13 +143,13 @@ class SlaTimer {
         else if (pausedAt != null) state = SlaState.PAUSED;
         else if (!now.isBefore(warnAt)) state = SlaState.AT_RISK;
         else state = SlaState.ON_TRACK;
-        return new TimerView(ticketId, kind, state, dueAt, targetMinutes, metAt, pausedAt);
+        return new TimerView(ticketId, kind, state, dueAt, targetMinutes, metAt, pausedAt, tier, businessHours);
     }
 
     public enum SlaState { ON_TRACK, AT_RISK, BREACHED, PAUSED, MET, MET_LATE }
 
     /** What the UI shows. Remaining time is computed in the browser from dueAt, so it can tick. */
     public record TimerView(UUID ticketId, SlaKind kind, SlaState state, Instant dueAt, int targetMinutes,
-                            @Nullable Instant metAt, @Nullable Instant pausedAt) {
+                            @Nullable Instant metAt, @Nullable Instant pausedAt, CustomerTier tier, boolean businessHours) {
     }
 }

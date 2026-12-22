@@ -9,4 +9,6 @@ import java.util.UUID;
 interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecificationExecutor<Ticket> {
 
     long countByRequesterIdAndCreatedAtAfter(UUID requesterId, java.time.Instant since);
+
+    java.util.Optional<Ticket> findByNumber(long number);
 }

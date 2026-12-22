@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { BookOpen, Paperclip, Sparkles, Upload } from 'lucide-react'
 import { useForm } from 'react-hook-form'
@@ -8,7 +8,7 @@ import {
   confirmAttachment, getAttachmentDownload, getGetTicketQueryKey, getListAttachmentsQueryKey, getListMessagesQueryKey,
   prepareAttachment, useAssignTicket, useChangePriority, useChangeStatus, useGetTicket, useListAttachments,
   useGetTicketInsight, useListMessages, useListSlaTimers, useListStaff, usePostMessage,
-  getGetReplyDraftQueryKey, useDecideReplyDraft, useGetReplyDraft, useRateTicket,
+  getGetReplyDraftQueryKey, useDecideReplyDraft, useGetReplyDraft, useMergeTicket, useRateTicket,
   type ChangePriorityRequestPriority, type ChangeStatusRequestStatus, type TicketDetail,
 } from '@/api/supportflow'
 import { useSession } from '@/lib/auth'
@@ -41,6 +41,7 @@ export function TicketPage() {
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge value={t.status} /> <StatusBadge value={t.priority} />
           <span className="text-xs text-muted-foreground">#{t.number}</span>
+          {isStaff && t.tier !== 'STANDARD' && <span className="text-xs text-muted-foreground">· {nice(t.tier)} plan</span>}
         </div>
         <h1 className="mt-3 text-4xl font-medium tracking-tight">{t.subject}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -48,6 +49,13 @@ export function TicketPage() {
           {t.assigneeName && <> · assigned to {t.assigneeName}</>}
         </p>
       </header>
+      {t.mergedIntoId && (
+        <p role="status" className="rounded-2xl bg-secondary p-4 text-sm">
+          This ticket was merged into{' '}
+          <Link to="/tickets/$ticketId" params={{ ticketId: t.mergedIntoId }} className="font-medium underline">#{t.mergedIntoNumber}</Link>.
+          The conversation continues there.
+        </p>
+      )}
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_19rem]">
         <div className="grid gap-6">
           {(t.status === 'RESOLVED' || t.rating != null) && <RatingCard ticket={t} canRate={!isStaff && t.status === 'RESOLVED'} />}
@@ -116,7 +124,29 @@ function StaffControls({ ticket }: { ticket: TicketDetail }) {
         </label>
       </div>
       <FormError error={status.error ?? priority.error ?? assign.error} />
+      {ticket.status !== 'CLOSED' && <MergeForm ticket={ticket} onMerged={onSuccess} />}
     </div>
+  )
+}
+
+/** TK-8: closes this ticket as a duplicate of another ticket of the same client; a note on that one links back. */
+function MergeForm({ ticket, onMerged }: { ticket: TicketDetail; onMerged: (t: TicketDetail) => void }) {
+  const [into, setInto] = useState('')
+  const merge = useMergeTicket({ mutation: { onSuccess: onMerged } })
+  return (
+    <form className="mt-2 grid gap-1 border-t pt-4 text-xs text-muted-foreground"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (confirm(`Close #${ticket.number} as a duplicate of #${into}?`)) merge.mutate({ id: ticket.id, data: { intoNumber: Number(into) } })
+          }}>
+      <label htmlFor="merge-into">Duplicate of ticket #</label>
+      <div className="flex gap-2">
+        <input id="merge-into" type="number" min={1} required value={into} onChange={(e) => setInto(e.target.value)}
+               className="h-10 w-full min-w-0 rounded-full bg-secondary px-4 text-sm text-foreground" />
+        <Button type="submit" variant="secondary" className="h-10 rounded-full" disabled={merge.isPending}>Merge</Button>
+      </div>
+      <FormError error={merge.error} />
+    </form>
   )
 }
 
