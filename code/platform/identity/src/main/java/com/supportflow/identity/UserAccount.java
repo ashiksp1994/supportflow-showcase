@@ -27,8 +27,8 @@ class UserAccount {
     @Column(name = "tenant_id", nullable = false, updatable = false)
     private UUID tenantId;
 
-    /** Global, not per tenant: sign-in has no workspace field. */
-    @Column(nullable = false, updatable = false)
+    /** Global, not per tenant: sign-in has no workspace field. Changes only when the account is erased. */
+    @Column(nullable = false)
     private String username;
 
     @Column(nullable = false)
@@ -60,6 +60,9 @@ class UserAccount {
 
     /** OP-1: set by the super admin. A suspended account can't sign in (password or SSO) or refresh its session. */
     private boolean suspended;
+
+    /** GDPR erasure (Art. 17): set once, with every personal field cleared. The row stays so tickets keep an author id. */
+    private @Nullable Instant deletedAt;
 
     private byte @Nullable [] totpSecret;
 
@@ -154,6 +157,26 @@ class UserAccount {
         suspended = value;
     }
 
+    /**
+     * Erasure: name, email, username, password and second factor are gone; the account can never sign in again.
+     * Republishing upserted() afterwards overwrites the person's record on the compacted supportflow.users topic.
+     */
+    void erase(String unusablePasswordHash, Instant now) {
+        username = "deleted-" + id;
+        email = null;
+        name = "Deleted user";
+        passwordHash = unusablePasswordHash;
+        mustChangePassword = false;
+        shared = false;
+        suspended = true;
+        totpSecret = null;
+        totpConfirmed = false;
+        totpLastStep = null;
+        deletedAt = now;
+    }
+
+    boolean deleted() { return deletedAt != null; }
+    Instant createdAt() { return createdAt; }
     UUID id() { return id; }
     UUID tenantId() { return tenantId; }
     String passwordHash() { return passwordHash; }

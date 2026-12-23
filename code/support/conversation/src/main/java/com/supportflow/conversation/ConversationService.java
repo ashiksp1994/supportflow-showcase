@@ -42,6 +42,22 @@ class ConversationService {
         this.events = events;
     }
 
+    record ExportedMessage(UUID ticketId, UUID id, String authorName, boolean fromStaff, String body, boolean internal,
+                           Instant createdAt) {
+    }
+
+    /** GDPR Art. 15/20: the messages part of "Download my data". */
+    @Transactional(readOnly = true)
+    List<ExportedMessage> exportFor(CurrentUser caller) {
+        List<Message> mine = messages.findAllConcerning(caller.id());
+        Map<UUID, Person> authors = users.findAllById(mine.stream().map(Message::authorId).collect(Collectors.toSet()));
+        return mine.stream().map(m -> {
+            Person author = authors.get(m.authorId());
+            return new ExportedMessage(m.ticketId(), m.id(), author == null ? "Unknown" : author.name(),
+                    author != null && author.isStaff(), m.body(), m.internal(), m.createdAt());
+        }).toList();
+    }
+
     @Transactional(readOnly = true)
     List<MessageView> messages(CurrentUser caller, UUID ticketId) {
         load(caller, ticketId);
@@ -124,5 +140,12 @@ class ConversationService {
     @Transactional
     void ticketStatusChanged(UUID ticketId, String status) {
         tickets.findById(ticketId).ifPresent(t -> t.status(status));
+    }
+
+    /** Retention: the Ticket service deleted the ticket; its messages and this copy go too. Idempotent. */
+    @Transactional
+    void ticketPurged(UUID ticketId) {
+        messages.deleteAll(messages.findByTicketIdOrderByCreatedAt(ticketId));
+        tickets.deleteById(ticketId);
     }
 }

@@ -14,7 +14,8 @@ import java.util.UUID;
 /**
  * Reads supportflow.users (UserUpserted, contract in docs/events.md). Each service has its own consumer group, so
  * each gets every message; a new group starts at the beginning of the compacted topic and copies every user.
- * A failing message is retried by Spring Kafka's default error handler (10 tries), then skipped and logged.
+ * A failing message is retried, then parked on supportflow.users.dlt (EventsConfiguration). An erased person arrives
+ * as an ordinary update with name "Deleted user" and no email: the directory keeps the id so tickets still resolve.
  */
 @Component
 class DirectoryListener {

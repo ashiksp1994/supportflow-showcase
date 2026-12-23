@@ -3,6 +3,7 @@ package com.supportflow.identity;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import com.supportflow.web.CustomerTier;
 import com.supportflow.web.Role;
 import com.supportflow.web.CurrentUser;
@@ -54,6 +55,35 @@ class UserController {
     UserView getMe(@AuthenticationPrincipal CurrentUser user) {
         return users.findById(user.id())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+    }
+
+    /** GDPR Art. 15/20: the account part of "Download my data". */
+    @GetMapping("/api/me/data")
+    UserService.AccountData exportMyData(@AuthenticationPrincipal CurrentUser user) {
+        return users.exportData(user.id());
+    }
+
+    /** GDPR Art. 17: "Delete my account". */
+    @DeleteMapping("/api/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteMe(@AuthenticationPrincipal CurrentUser user) {
+        erase(user, user.id());
+    }
+
+    /** GDPR Art. 17 on someone's request, by their admin (or the super admin). */
+    @DeleteMapping("/api/users/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+    void deleteUser(@AuthenticationPrincipal CurrentUser admin, @PathVariable UUID id) {
+        erase(admin, id);
+    }
+
+    private void erase(CurrentUser actor, UUID id) {
+        UserView target = users.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+        if (!UserService.mayErase(actor, target)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can't delete this account");
+        }
+        users.erase(actor.id(), id);
     }
 
     @GetMapping("/api/users")

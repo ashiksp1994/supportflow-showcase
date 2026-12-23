@@ -188,3 +188,14 @@ def test_history_comes_only_from_the_same_customer(setup):
     assert "<customer_plan>ENTERPRISE</customer_plan>" in model.analyzed  # SL-1: the plan reaches the prompt
     assert "Login broken: I cannot log in since Monday" in model.analyzed
     assert "Secret project" not in model.analyzed and "merger" not in model.analyzed
+
+
+def test_a_purged_ticket_leaves_no_copy_here(setup, database_url):  # last: it deletes the shared TICKET
+    import psycopg
+    processor, _, _, producer, _ = setup
+    send(producer, "TicketPurged", {"number": 7, "at": now()})
+    handle_next(processor)
+    with psycopg.connect(database_url) as conn:
+        left = conn.execute("select (select count(*) from ticket where ticket_id = %s) + "
+                            "(select count(*) from message where ticket_id = %s)", (TICKET, TICKET)).fetchone()[0]
+    assert left == 0

@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Consumes supportflow.ai (published by the Python AI Intelligence service). The offset is committed after this
- * method returns; if it throws, Spring Kafka retries the record, then logs and skips it.
+ * method returns; if it throws, Spring Kafka retries the record, then copies it to {@code <topic>.dlt} (EventsConfiguration).
  */
 @Component
 class ReplyDraftListener {

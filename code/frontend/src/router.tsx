@@ -17,6 +17,8 @@ import { DashboardPage } from '@/pages/DashboardPage'
 import { AuditPage } from '@/pages/AuditPage'
 import { ApprovalsPage } from '@/pages/ApprovalsPage'
 import { HelpPage } from '@/pages/HelpPage'
+import { AccountPage } from '@/pages/AccountPage'
+import { LegalNoticePage, PrivacyPage, TermsPage } from '@/pages/LegalPages'
 
 // The URL → page map, as a tree. Children render inside their parent's <Outlet />.
 const rootRoute = createRootRoute({ component: Outlet })
@@ -43,6 +45,9 @@ const legacyAuthRoute = (path: string, mode: AuthMode) => createRoute({
 })
 const loginRoute = legacyAuthRoute('/login', 'login')
 const helpRoute = createRoute({ getParentRoute: () => rootRoute, path: '/help', component: HelpPage })
+const privacyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/privacy', component: PrivacyPage })
+const termsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/terms', component: TermsPage })
+const legalRoute = createRoute({ getParentRoute: () => rootRoute, path: '/legal', component: LegalNoticePage })
 const resetPasswordRoute = createRoute({ getParentRoute: () => rootRoute, path: '/reset-password/$token', component: ResetPasswordPage })
 
 /** Layout route without its own URL: everything below it needs a session. */
@@ -67,6 +72,7 @@ const aiRoute = createRoute({ getParentRoute: () => appRoute, path: '/settings/a
 const dashboardRoute = createRoute({ getParentRoute: () => appRoute, path: '/reports', component: DashboardPage })
 const auditRoute = createRoute({ getParentRoute: () => appRoute, path: '/audit', component: AuditPage })
 const approvalsRoute = createRoute({ getParentRoute: () => appRoute, path: '/approvals', component: ApprovalsPage })
+const accountRoute = createRoute({ getParentRoute: () => appRoute, path: '/account', component: AccountPage })
 const slaRoute = createRoute({ getParentRoute: () => appRoute, path: '/settings/sla', component: SlaSettingsPage })
 const knowledgeRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -83,7 +89,10 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   resetPasswordRoute,
   helpRoute,
-  appRoute.addChildren([adminsRoute, operationsRoute, platformRoute, ticketsRoute, ticketRoute, peopleRoute, knowledgeRoute, slaRoute, aiRoute, dashboardRoute, auditRoute, approvalsRoute]),
+  privacyRoute,
+  termsRoute,
+  legalRoute,
+  appRoute.addChildren([accountRoute, adminsRoute, operationsRoute, platformRoute, ticketsRoute, ticketRoute, peopleRoute, knowledgeRoute, slaRoute, aiRoute, dashboardRoute, auditRoute, approvalsRoute]),
 ])
 
 export const router = createRouter({ routeTree })

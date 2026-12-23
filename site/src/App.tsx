@@ -1,6 +1,7 @@
 import { CodeBrowser } from './CodeBrowser'
-import { LIVE_URL, REPO_URL } from './config'
+import { CONTACT, LIVE_URL, OWNER, REPO_URL } from './config'
 import { Markdown } from './Markdown'
+import { Screens } from './Screens'
 import { useHash } from './useHash'
 
 // Vite reads these Markdown files at build time and inlines them as strings (`?raw`).
@@ -58,6 +59,7 @@ export function App() {
               </div>
               <LiveDemo />
             </section>
+            <Screens />
             <article className="frame p-6 sm:p-10"><Markdown source={doc('business')} /></article>
             <article id="demo" className="frame p-6 sm:p-10"><Markdown source={doc('guided-demo')} /></article>
           </div>
@@ -66,8 +68,15 @@ export function App() {
         {tab === 'code' && <CodeBrowser selected={hash.slice('code/'.length)} />}
       </main>
 
-      <footer className="mt-8 text-center text-xs text-muted">
-        View only: all rights reserved. Full source available on request.
+      <footer className="mt-8 grid gap-1 text-center text-xs text-muted">
+        <p>
+          Portfolio project by {OWNER}. Not a commercial offering. View only: all rights reserved. Full source available on
+          request: <a className="underline" href={`mailto:${CONTACT}`}>{CONTACT}</a>
+        </p>
+        <p>
+          Privacy: this site has no cookies, trackers or analytics. Vercel, which hosts it, logs IP addresses for security
+          and operation. The live demo has its own privacy notice.
+        </p>
       </footer>
     </div>
   )

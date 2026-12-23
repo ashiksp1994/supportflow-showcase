@@ -95,6 +95,21 @@ The code for these parts stays private; this is what it does:
 - **No secrets in events or git:** one-time codes and reset links are created when the email is sent, so the outbox
   never holds a secret. A secret scan runs on every push.
 
+## Privacy and compliance (GDPR, EU AI Act)
+
+Reviewed against GDPR, ePrivacy, the EU AI Act and accessibility rules; the review, with what each finding changed, is
+[compliance.md](../code/docs/compliance.md).
+
+- **Data subject rights in the product**: "Download my data" (each service exports its own part) and "Delete my
+  account". Erasure anonymises the account and republishes it on the compacted users topic, which is configured to
+  compact within 7 days, so every service's copy of the person goes, while old tickets keep a valid author id.
+- **Storage limitation as code**: nightly retention jobs (sign-up codes 7 days, security alerts 90, audit log 1 year,
+  closed tickets 2 years). A `TicketPurged` event makes every service delete its copy, including the Python AI read model.
+- **Data minimisation before the LLM**: email addresses and phone numbers are removed from ticket text before it leaves
+  for the US model provider.
+- **AI Act**: limited-risk use; every AI output is reviewed by a person and labelled as AI in the staff UI.
+- **Accessibility**: axe-core WCAG 2.1 AA checks run in the end-to-end tests.
+
 ## Testing
 
 | Level | Tools | Examples in [code/](../code/) |

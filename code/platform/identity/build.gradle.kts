@@ -4,6 +4,7 @@ plugins {
 
 // The Identity service's domain: tenants, users, login, tokens, signing keys.
 dependencies {
+    implementation(libs.shedlock.spring)   // retention job: one instance runs it
     api(project(":platform:web"))
     implementation(project(":platform:events"))
     implementation(project(":platform:notifications"))

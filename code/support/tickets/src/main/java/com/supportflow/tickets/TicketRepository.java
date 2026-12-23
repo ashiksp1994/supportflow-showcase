@@ -11,4 +11,6 @@ interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecification
     long countByRequesterIdAndCreatedAtAfter(UUID requesterId, java.time.Instant since);
 
     java.util.Optional<Ticket> findByNumber(long number);
+
+    java.util.List<Ticket> findByRequesterIdOrderByCreatedAt(UUID requesterId);
 }

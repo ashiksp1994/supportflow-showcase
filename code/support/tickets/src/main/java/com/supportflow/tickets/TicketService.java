@@ -278,6 +278,12 @@ public class TicketService {
     public record TicketRef(UUID id, long number, String subject, String description, UUID requesterId, @Nullable UUID assigneeId) {
     }
 
+    /** GDPR Art. 15/20: the tickets this person opened, with their CSAT ("Download my data"; messages: Conversation). */
+    @Transactional(readOnly = true)
+    public List<TicketDetail> exportFor(CurrentUser caller) {
+        return tickets.findByRequesterIdOrderByCreatedAt(caller.id()).stream().map(this::detail).toList();
+    }
+
     private Ticket load(CurrentUser caller, UUID ticketId) {
         return tickets.findById(ticketId)
                 .filter(t -> caller.isStaff() || t.requesterId().equals(caller.id()))

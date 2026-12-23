@@ -114,6 +114,15 @@ public class FileStorage {
                 .map(StoredFile::toView).toList();
     }
 
+    /** Retention/erasure: the owner is gone, so are its files (object first: a leftover row is harmless, a leftover object is not). */
+    @Transactional
+    public void deleteAll(String ownerType, String ownerId) {
+        for (StoredFile file : files.findByOwnerTypeAndOwnerIdOrderByCreatedAt(ownerType, ownerId)) {
+            s3.deleteObject(d -> d.bucket(props.bucket()).key(file.storageKey()));
+            files.delete(file);
+        }
+    }
+
     private StoredFile load(UUID fileId) {
         return files.findById(fileId) // tenant-filtered: another tenant's file is simply "not found"
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "File not found"));

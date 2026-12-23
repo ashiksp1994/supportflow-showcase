@@ -9,11 +9,19 @@ swap:
   size: 2G
 
 write_files:
-  - path: /etc/docker/daemon.json   # the "local" log driver rotates container logs (the default never does)
+  # Container logs go to journald (docker logs still works), which deletes them after 14 days (GDPR storage
+  # limitation: logs can hold usernames and IP addresses) or when they pass 1 GB, whichever comes first.
+  - path: /etc/docker/daemon.json
     content: |
-      {"log-driver": "local"}
+      {"log-driver": "journald"}
+  - path: /etc/systemd/journald.conf.d/retention.conf
+    content: |
+      [Journal]
+      MaxRetentionSec=14day
+      SystemMaxUse=1G
 
 runcmd:
+  - systemctl restart systemd-journald
   - curl -fsSL https://get.docker.com | sh   # Docker Engine + Compose plugin from Docker's own repository
   - usermod -aG docker ubuntu
   - install -d -o ubuntu -g ubuntu -m 750 /opt/supportflow /opt/jenkins /var/lib/supportflow /var/lib/supportflow/demo-snapshot

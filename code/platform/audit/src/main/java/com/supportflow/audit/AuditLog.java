@@ -1,6 +1,8 @@
 package com.supportflow.audit;
 
 import org.springframework.stereotype.Service;
+import com.supportflow.tenancy.TenantContext;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.criteria.Predicate;
@@ -21,9 +23,25 @@ import java.util.UUID;
 public class AuditLog {
 
     private final AuditEntryRepository entries;
+    private final JdbcClient jdbc;
 
-    AuditLog(AuditEntryRepository entries) {
+    AuditLog(AuditEntryRepository entries, JdbcClient jdbc) {
         this.entries = entries;
+        this.jdbc = jdbc;
+    }
+
+    /**
+     * GDPR erasure: entries about this person keep what happened and when, but lose details that named them
+     * (e.g. "chris@example.com (CUSTOMER)"), and failed sign-ins recorded under their username lose it.
+     * The only change ever made to the append-only log, hence plain SQL past @Immutable.
+     */
+    @Transactional
+    public void forget(UUID userId, String formerUsername) {
+        UUID tenant = TenantContext.current().orElseThrow();
+        jdbc.sql("update audit_entries set details = null where tenant_id = ? and target_type = 'user' and target_id = ?")
+                .params(tenant, userId.toString()).update();
+        jdbc.sql("update audit_entries set target_id = null where tenant_id = ? and target_type = 'username' and target_id = ?")
+                .params(tenant, formerUsername).update();
     }
 
     @Transactional

@@ -231,7 +231,10 @@ function DraftPanel({ ticketId, onUse }: { ticketId: string; onUse: (text: strin
 
   return (
     <div className="grid gap-2 rounded-2xl border border-dashed border-foreground/20 p-3 text-sm">
-      <p className="flex items-center gap-1.5 text-xs font-medium"><Sparkles className="size-3.5" /> Suggested reply</p>
+      <p className="flex items-center gap-1.5 text-xs font-medium">
+        <Sparkles className="size-3.5" /> Suggested reply
+        <span className="font-normal text-muted-foreground">· written by AI, check it before sending</span>
+      </p>
       {d.outcome === 'DRAFTED' ? (
         <>
           <p className="whitespace-pre-line">{d.reply}</p>
@@ -384,7 +387,9 @@ function InsightCard({ ticket }: { ticket: TicketDetail }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-1.5 text-sm"><Sparkles className="size-3.5" /> AI triage</CardTitle>
+        <CardTitle className="flex items-center gap-1.5 text-sm">
+          <Sparkles className="size-3.5" /> AI triage <span className="text-xs font-normal text-muted-foreground">· AI can be wrong</span>
+        </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-3 text-sm">
         {!insight.data ? (

@@ -47,7 +47,9 @@ export function AnalysisCard({ ticketId }: { ticketId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-1.5 text-sm"><Sparkles className="size-3.5" /> AI summary</CardTitle>
+        <CardTitle className="flex items-center gap-1.5 text-sm">
+          <Sparkles className="size-3.5" /> AI summary <span className="text-xs font-normal text-muted-foreground">· AI can be wrong</span>
+        </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-3 text-sm">
         <p>{a.summary}</p>

@@ -41,7 +41,11 @@ class PlatformController {
      * accounts' password, public on purpose in demo mode (null otherwise).
      */
     record Branding(String companyName, @Nullable String logoUrl, @Nullable String backgroundUrl, @Nullable String pictureUrl,
-                    boolean demo, @Nullable String demoPassword) {
+                    boolean demo, @Nullable String demoPassword, Legal legal) {
+    }
+
+    /** For the privacy and legal notices: who is responsible for this installation (the GDPR controller). */
+    record Legal(String operator, @Nullable String contact, @Nullable String address) {
     }
 
     record SettingsRequest(@NotBlank @Size(max = 200) String companyName, @Nullable @Email @Size(max = 320) String supportEmail,
@@ -52,9 +56,12 @@ class PlatformController {
     private final InstallationSetup installation;
 
     private final DemoProperties demo;
+    private final LegalProperties legal;
     private final SetupProperties setup;
 
-    PlatformController(PlatformSettings settings, InstallationSetup installation, DemoProperties demo, SetupProperties setup) {
+    PlatformController(PlatformSettings settings, InstallationSetup installation, DemoProperties demo, SetupProperties setup,
+                       LegalProperties legal) {
+        this.legal = legal;
         this.settings = settings;
         this.installation = installation;
         this.demo = demo;
@@ -67,9 +74,12 @@ class PlatformController {
         var versions = settings.imageVersions(company);
         java.util.function.Function<ImageKind, @Nullable String> url = kind -> versions.containsKey(kind)
                 ? "/api/platform/images/" + kind + "?v=" + versions.get(kind).toEpochMilli() : null; // new upload = new URL
-        return new Branding(settings.get(company).companyName(), url.apply(ImageKind.logo),
+        var saved = settings.get(company);
+        var responsible = new Legal(legal.operator() != null ? legal.operator() : saved.companyName(),
+                legal.contact() != null ? legal.contact() : saved.supportEmail(), legal.address());
+        return new Branding(saved.companyName(), url.apply(ImageKind.logo),
                 url.apply(ImageKind.background), url.apply(ImageKind.picture), demo.enabled(),
-                demo.enabled() ? setup.demoPassword() : null);
+                demo.enabled() ? setup.demoPassword() : null, responsible);
     }
 
     @GetMapping("/api/platform/images/{kind}")

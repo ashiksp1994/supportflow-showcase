@@ -1,6 +1,15 @@
 package com.supportflow.events;
 
 import org.springframework.context.annotation.Import;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringSerializer;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.core.ProducerFactory;
+import org.springframework.kafka.listener.CommonErrorHandler;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 import org.apache.kafka.common.config.TopicConfig;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
@@ -91,17 +100,22 @@ public class EventsConfiguration {
 
     /**
      * The topics this service writes to, created at startup if missing. Partitions = max parallel consumers in one
-     * group; replicas = broker default. Compacted topics keep the newest message per key forever.
+     * group; replicas = broker default. Compacted topics keep the newest message per key forever (older ones go within 7 days).
      */
     @Bean
     KafkaAdmin.NewTopics eventTopics(List<EventRoute<?>> routes) {
         return new KafkaAdmin.NewTopics(routes.stream()
                 .collect(java.util.stream.Collectors.toMap(EventRoute::topic, EventRoute::compacted, Boolean::logicalOr))
                 .entrySet().stream()
-                .map(t -> TopicBuilder.name(t.getKey()).partitions(3)
-                        .config(TopicConfig.CLEANUP_POLICY_CONFIG,
-                                t.getValue() ? TopicConfig.CLEANUP_POLICY_COMPACT : TopicConfig.CLEANUP_POLICY_DELETE)
-                        .build())
+                .map(t -> t.getValue()
+                        ? TopicBuilder.name(t.getKey()).partitions(3).compact()
+                                // GDPR: after an erasure the person's older records must really go. Kafka only compacts
+                                // closed segments, so roll one daily and force compaction within 7 days.
+                                .config(TopicConfig.SEGMENT_MS_CONFIG, String.valueOf(Duration.ofDays(1).toMillis()))
+                                .config(TopicConfig.MAX_COMPACTION_LAG_MS_CONFIG, String.valueOf(Duration.ofDays(7).toMillis()))
+                                .build()
+                        : TopicBuilder.name(t.getKey()).partitions(3)
+                                .config(TopicConfig.CLEANUP_POLICY_CONFIG, TopicConfig.CLEANUP_POLICY_DELETE).build())
                 .toArray(org.apache.kafka.clients.admin.NewTopic[]::new));
     }
 
@@ -114,6 +128,20 @@ public class EventsConfiguration {
     @Bean
     TaskDecorator contextPropagatingTaskDecorator() {
         return new ContextPropagatingTaskDecorator();
+    }
+
+    /**
+     * A record a listener keeps failing on: 3 more tries (1 s, 2 s, 4 s), then a copy goes to {@code <topic>.dlt} and
+     * the consumer moves on. Spring adds headers naming the consumer group, the exception and the original
+     * partition/offset, so one dead-letter topic can be shared with the Python consumers (Intelligence uses the same
+     * name) and the Operations page counts it. Boot puts this handler on every @KafkaListener container.
+     * Listeners receive String values but the shared producer sends byte[], so the copy has its own String template.
+     */
+    @Bean
+    CommonErrorHandler kafkaErrorHandler(ProducerFactory<Object, Object> producers) {
+        var strings = new KafkaTemplate<>(producers, Map.of(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class));
+        var toDeadLetters = new DeadLetterPublishingRecoverer(strings, (record, e) -> new TopicPartition(record.topic() + ".dlt", -1));
+        return new DefaultErrorHandler(toDeadLetters, new ExponentialBackOffWithMaxRetries(3));
     }
 
     /** Locks live in Postgres (table shedlock); usingDbTime() so instance clock drift can't break them. */

@@ -9,7 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * supportflow.conversations → ticket status, SLA, email (choreography: Conversation doesn't know who reacts).
- * If handling fails, Spring Kafka retries the record, then logs and skips it.
+ * If handling fails, Spring Kafka retries the record, then copies it to {@code <topic>.dlt} (EventsConfiguration).
  */
 @Component
 class ConversationEventsListener {

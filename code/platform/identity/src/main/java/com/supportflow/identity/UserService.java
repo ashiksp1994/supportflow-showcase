@@ -1,5 +1,8 @@
 package com.supportflow.identity;
 
+import com.supportflow.web.CurrentUser;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 import com.supportflow.web.CustomerTier;
@@ -32,10 +35,13 @@ public class UserService {
     private final PasswordResetRepository passwordResets;
     private final RefreshTokenRepository refreshTokens;
     private final ApplicationEventPublisher events;
+    private final JdbcClient jdbc;
 
     UserService(UserAccountRepository users, AuthService auth, PasswordEncoder passwordEncoder,
-                PasswordResetRepository passwordResets, RefreshTokenRepository refreshTokens, ApplicationEventPublisher events) {
+                PasswordResetRepository passwordResets, RefreshTokenRepository refreshTokens, ApplicationEventPublisher events,
+                JdbcClient jdbc) {
         this.users = users;
+        this.jdbc = jdbc;
         this.refreshTokens = refreshTokens;
         this.auth = auth;
         this.passwordEncoder = passwordEncoder;
@@ -57,7 +63,59 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public List<UserView> listUsers() {
-        return users.findAllByOrderByNameAsc().stream().map(UserAccount::toView).toList();
+        return users.findAllByOrderByNameAsc().stream().filter(u -> !u.deleted()).map(UserAccount::toView).toList();
+    }
+
+    /** GDPR Art. 15/20: what Identity holds about this person (tickets and messages come from their own services). */
+    public record AccountData(UserView account, Instant createdAt) {
+    }
+
+    @Transactional(readOnly = true)
+    AccountData exportData(UUID userId) {
+        UserAccount user = find(userId);
+        return new AccountData(user.toView(), user.createdAt());
+    }
+
+    /**
+     * GDPR Art. 17. The account is anonymised in place (tickets keep pointing at its id and show "Deleted user"),
+     * every session and AI-assistant grant ends, and Identity's other traces of the person go: sign-up codes,
+     * password resets, owner alerts naming them. The republished UserUpserted overwrites their record on the
+     * compacted supportflow.users topic, so every service's directory forgets the name and email; AccountDeleted
+     * lets the audit trail drop details that named them. Demo accounts (shared) can't be erased.
+     */
+    @Transactional
+    void erase(UUID actorId, UUID userId) {
+        UserAccount user = find(userId);
+        if (user.shared()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Demo accounts can't be deleted");
+        }
+        if (user.deleted()) {
+            return;
+        }
+        String formerUsername = user.username();
+        @Nullable String formerEmail = user.email();
+        Instant now = Instant.now();
+        refreshTokens.revokeAllForUser(user.id(), now);
+        jdbc.sql("delete from password_resets where user_id = ?").param(user.id()).update();
+        if (formerEmail != null) {
+            jdbc.sql("delete from email_codes where lower(email) = lower(?)").param(formerEmail).update();
+        }
+        jdbc.sql("delete from security_alerts where position(? in details) > 0").param(formerUsername).update();
+        user.erase(passwordEncoder.encode(Tokens.newToken()), now);
+        events.publishEvent(user.upserted());
+        events.publishEvent(new IdentityEvents.AccountDeleted(user.tenantId(), actorId, user.id(), formerUsername));
+    }
+
+    /** Who may erase whom: people erase themselves (not admins: an installation must keep its admins); admins as in createUser. */
+    static boolean mayErase(CurrentUser actor, UserView target) {
+        if (actor.id().equals(target.id())) {
+            return target.role() == Role.CUSTOMER || target.role() == Role.AGENT || target.role() == Role.SUPERVISOR;
+        }
+        return switch (actor.role()) {
+            case SUPER_ADMIN -> target.role() != Role.SUPER_ADMIN;   // also handles requests to the data-protection contact
+            case TENANT_ADMIN -> target.role() == Role.CUSTOMER || target.role() == Role.AGENT || target.role() == Role.SUPERVISOR;
+            default -> false;
+        };
     }
 
     /**

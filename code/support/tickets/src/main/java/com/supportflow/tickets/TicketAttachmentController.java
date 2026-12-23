@@ -35,7 +35,7 @@ import java.util.UUID;
 @RequestMapping("/api/tickets/{ticketId}/attachments")
 class TicketAttachmentController {
 
-    private static final String OWNER = "ticket";
+    static final String OWNER = "ticket";
 
     record PrepareAttachmentRequest(@NotBlank @Size(max = 255) String fileName, @NotBlank String contentType,
                                     @Positive long sizeBytes) {

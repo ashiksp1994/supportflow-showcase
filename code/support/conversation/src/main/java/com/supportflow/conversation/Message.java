@@ -49,6 +49,7 @@ class Message {
     }
 
     UUID id() { return id; }
+    UUID ticketId() { return ticketId; }
     UUID authorId() { return authorId; }
     String body() { return body; }
     boolean internal() { return internal; }

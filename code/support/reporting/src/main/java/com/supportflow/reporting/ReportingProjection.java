@@ -84,6 +84,10 @@ class ReportingProjection {
                         .params(ticket, e.get("kind").asString(), tenant, onTime ? "MET" : "BREACHED", decided)
                         .update();
             }
+            case "TicketPurged" -> { // retention: the ticket is gone everywhere (charts cover 30 days; purged tickets are years old)
+                jdbc.sql("DELETE FROM reporting_sla WHERE ticket_id = ?").param(ticket).update();
+                jdbc.sql("DELETE FROM reporting_tickets WHERE ticket_id = ?").param(ticket).update();
+            }
             default -> { } // other events (e.g. SlaAtRisk) aren't reported on
         }
     }

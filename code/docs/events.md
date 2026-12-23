@@ -14,12 +14,18 @@ Removing or renaming one is a breaking change: add a new field (or event) instea
 | `Assigned` | tenantId, ticketId, number, actorId, assigneeId (nullable) |
 | `CsatSubmitted` | tenantId, ticketId, number, actorId, rating (1-5), at (the comment stays in Ticket) |
 | `TicketMerged` | tenantId, ticketId (the duplicate, now CLOSED), number, intoTicketId, intoNumber, actorId, at |
+| `TicketPurged` | tenantId, ticketId, number, at: retention deleted the ticket (resolved/closed > 2 years); **every consumer deletes its copy** |
 
 Carries customer text (event-carried state transfer), so the topic's retention is also a privacy setting.
 Consumers: Conversation (group `conversation`: its copy of who may write and whether the ticket is closed; `TicketMerged` adds an internal note to the continuing ticket),
 AI Intelligence (group `intelligence`), Integration (group `integration-webhooks`: webhooks), Ticket's reporting
 read model (group `ticket-reporting`). Messages Intelligence can't read go to `supportflow.tickets.dlt` with headers
 `error` and `source` (topic[partition]@offset).
+
+**Dead letters, every topic:** a Java consumer that still fails after 3 retries (1 s, 2 s, 4 s) copies the message to
+`<topic>.dlt` and moves on. Spring adds `kafka_dlt-original-consumer-group`, `-topic`, `-partition`, `-offset` and
+`kafka_dlt-exception-message` headers, so Java and Python consumers can share one dead-letter topic per source topic.
+The Operations page counts each `*.dlt` topic.
 
 ## `supportflow.conversations`: produced by Conversation (Java), key = ticketId
 
@@ -39,8 +45,10 @@ Consumers: Ticket's reporting read model (group `ticket-reporting`: first respon
 | `UserUpserted` | tenantId, userId, username, email, name, role, tier (missing = STANDARD) |
 
 Compacted: Kafka keeps at least the newest message per user, so a new consumer group reading from the beginning gets
-every user (a full copy, no "export users" job). Holds personal data (email): delete a user by publishing a tombstone
-(null value) when deletion is built. Consumers: the user directory of Ticket and Conversation (groups `ticket-directory`,
+every user (a full copy, no "export users" job). Holds personal data (email). **Erasure** (GDPR Art. 17) republishes the
+user anonymised (name "Deleted user", username `deleted-<id>`, no email), so directories keep the id for old tickets but
+forget the person; the topic rolls a segment daily and compacts within 7 days (`max.compaction.lag.ms`), so the older
+messages with the email are physically gone a week later. Consumers: the user directory of Ticket and Conversation (groups `ticket-directory`,
 `conversation-directory`): author names, assignee checks, email recipients.
 
 ## `supportflow.identity`: produced by Identity (Java), key = tenantId
@@ -57,6 +65,7 @@ every user (a full copy, no "export users" job). Holds personal data (email): de
 | `AccountCreated` | tenantId, actorId (the admin), userId, username, role |
 | `PlatformSettingsSaved` | tenantId, actorId |
 | `AccountSuspended` | tenantId, actorId, userId, username, suspended (false = reactivated) |
+| `AccountDeleted` | tenantId, actorId, userId, formerUsername: GDPR erasure; the audit trail removes details that named the person |
 | `SessionsRevoked` | tenantId, actorId, userId, username ("sign out everywhere") |
 | `TierChanged` | tenantId, actorId, userId, username, tier |
 

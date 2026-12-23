@@ -21,7 +21,8 @@ class IdentityAuditTrail {
 
     /** The union of the identity events' fields; each event fills the ones it has. */
     record IdentityEvent(UUID tenantId, @Nullable UUID userId, @Nullable String username, @Nullable String role,
-                         boolean accountLocked, @Nullable UUID actorId, boolean suspended, @Nullable String tier) {
+                         boolean accountLocked, @Nullable UUID actorId, boolean suspended, @Nullable String tier,
+                         @Nullable String formerUsername) {
     }
 
     private final AuditLog audit;
@@ -51,11 +52,16 @@ class IdentityAuditTrail {
                     e.userId(), e.username() + (e.suspended() ? "; all sessions revoked" : ""));
             case "SessionsRevoked" -> AuditRecord.of(e.actorId(), "user.sessions_revoked", "user", e.userId(), e.username());
             case "TierChanged" -> AuditRecord.of(e.actorId(), "user.tier_changed", "user", e.userId(), e.username() + " -> " + e.tier());
+            case "AccountDeleted" -> AuditRecord.of(e.actorId(), "user.deleted", "user", e.userId(),
+                    e.actorId() != null && e.actorId().equals(e.userId()) ? "by the person (GDPR erasure)" : "by an admin (GDPR erasure)");
             case "PlatformSettingsSaved" -> AuditRecord.of(e.actorId(), "platform.settings_saved", "platform", e.tenantId(), null);
             default -> null; // an event type added later: ignore until we decide to audit it
         };
         if (entry != null) {
             TenantContext.callAs(e.tenantId(), () -> {
+                if (e.formerUsername() != null && e.userId() != null) {
+                    audit.forget(e.userId(), e.formerUsername());   // before recording: the new entry names no one anyway
+                }
                 audit.record(entry);
                 return null;
             });

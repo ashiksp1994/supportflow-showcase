@@ -140,6 +140,10 @@ class TicketEventProcessor:
                              "on conflict do nothing", (message_id, ticket, e["byStaff"], e["body"], e["at"], ticket))
                 if e["byStaff"]:
                     return
+            elif event_type == "TicketPurged":  # retention: the Ticket service deleted it, so this copy goes too
+                conn.execute("delete from message where ticket_id = %s", (ticket,))
+                conn.execute("delete from ticket where ticket_id = %s", (ticket,))
+                return
             else:
                 return  # other ticket events don't matter here
         self._draft(tenant, ticket, message_id)

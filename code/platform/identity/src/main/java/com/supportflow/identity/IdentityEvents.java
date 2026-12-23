@@ -81,6 +81,13 @@ public final class IdentityEvents {
     public record AccountSuspended(UUID tenantId, UUID actorId, UUID userId, String username, boolean suspended) implements IdentityEvent {
     }
 
+    /**
+     * GDPR erasure: the account was anonymised (by the person or an admin). formerUsername only so the audit trail can
+     * remove details that named the person; this topic keeps messages for days, not forever.
+     */
+    public record AccountDeleted(UUID tenantId, UUID actorId, UUID userId, String formerUsername) implements IdentityEvent {
+    }
+
     /** OP-1: the super admin revoked every session of an account ("sign out everywhere"). */
     public record SessionsRevoked(UUID tenantId, UUID actorId, UUID userId, String username) implements IdentityEvent {
     }

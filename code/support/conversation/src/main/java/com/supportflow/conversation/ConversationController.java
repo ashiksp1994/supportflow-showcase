@@ -32,6 +32,11 @@ class ConversationController {
         this.conversation = conversation;
     }
 
+    @GetMapping("/api/me/messages")
+    List<ConversationService.ExportedMessage> myMessages(@AuthenticationPrincipal CurrentUser user) {
+        return conversation.exportFor(user);
+    }
+
     @GetMapping("/api/tickets/{id}/messages")
     List<MessageView> listMessages(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id) {
         return conversation.messages(user, id);

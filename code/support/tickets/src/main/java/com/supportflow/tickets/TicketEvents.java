@@ -16,7 +16,7 @@ public final class TicketEvents {
     }
 
     /** Every ticket event names its ticket: it is the Kafka message key, so one ticket's events stay in order. */
-    public sealed interface TicketEvent permits TicketCreated, StatusChanged, PriorityChanged, Assigned, CsatSubmitted, TicketMerged {
+    public sealed interface TicketEvent permits TicketCreated, StatusChanged, PriorityChanged, Assigned, CsatSubmitted, TicketMerged, TicketPurged {
         UUID tenantId();
 
         UUID ticketId();
@@ -37,6 +37,13 @@ public final class TicketEvents {
      */
     public record TicketMerged(UUID tenantId, UUID ticketId, long number, UUID intoTicketId, long intoNumber,
                                UUID actorId, Instant at) implements TicketEvent {
+    }
+
+    /**
+     * Retention (GDPR storage limitation): the ticket was closed long enough ago that it was deleted, with its
+     * attachments. Every service that copied anything about it deletes its copy (messages, AI read models, reports).
+     */
+    public record TicketPurged(UUID tenantId, UUID ticketId, long number, Instant at) implements TicketEvent {
     }
 
     /**

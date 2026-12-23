@@ -15,7 +15,7 @@ import java.util.UUID;
 @Component
 class TicketEventsListener {
 
-    /** The fields of TicketCreated, StatusChanged and TicketMerged this service uses; other fields are ignored. */
+    /** The fields of TicketCreated, StatusChanged, TicketMerged and TicketPurged this service uses; other fields are ignored. */
     record TicketEvent(UUID tenantId, UUID ticketId, long number, @Nullable UUID requesterId, @Nullable String to,
                        @Nullable UUID intoTicketId, @Nullable UUID actorId) {
     }
@@ -32,13 +32,15 @@ class TicketEventsListener {
     void on(ConsumerRecord<String, String> record) {
         Header type = record.headers().lastHeader("eventType");
         String eventType = type == null ? "" : new String(type.value(), StandardCharsets.UTF_8);
-        if (!eventType.equals("TicketCreated") && !eventType.equals("StatusChanged") && !eventType.equals("TicketMerged")) {
+        if (!java.util.Set.of("TicketCreated", "StatusChanged", "TicketMerged", "TicketPurged").contains(eventType)) {
             return;
         }
         TicketEvent e = json.readValue(record.value(), TicketEvent.class);
         TenantContext.callAs(e.tenantId(), () -> {
             if (eventType.equals("TicketCreated")) {
                 conversation.ticketCreated(e.ticketId(), e.number(), java.util.Objects.requireNonNull(e.requesterId()));
+            } else if (eventType.equals("TicketPurged")) {
+                conversation.ticketPurged(e.ticketId());
             } else if (eventType.equals("TicketMerged")) {
                 conversation.ticketMerged(e.ticketId(), e.number(), java.util.Objects.requireNonNull(e.intoTicketId()),
                         java.util.Objects.requireNonNull(e.actorId()));

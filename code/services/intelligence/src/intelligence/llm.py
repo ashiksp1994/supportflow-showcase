@@ -43,6 +43,17 @@ ANALYSIS_SCHEMA = {
 }
 
 
+# GDPR data minimisation: contact details add nothing to a reply draft, so they never leave for the (US) model.
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# ponytail: any run of 9+ digits (spaces, dashes, dots, brackets allowed) counts as a phone number, so long order
+# numbers are hidden too; add a phonenumbers-based check if drafts start missing order ids.
+_PHONE = re.compile(r"(?<![\w(])[+(]?\d(?:[\d ().\-/]{7,})\d(?![\w])")
+
+
+def redact(text: str) -> str:
+    return _PHONE.sub("[phone]", _EMAIL.sub("[email]", text))
+
+
 @dataclass(frozen=True)
 class Completion:
     answerable: bool
@@ -85,7 +96,7 @@ class OpenAiCompatibleModel:
     def _ask(self, system: str, user: str, name: str, schema: dict):
         r = self._client.chat.completions.create(
             model=self._model,
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": redact(user)}],
             response_format={"type": "json_schema", "json_schema": {"name": name, "schema": schema, "strict": True}},
             reasoning_effort="low",
             temperature=0.2,

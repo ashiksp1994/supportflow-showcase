@@ -93,6 +93,7 @@ export function CodeBrowser({ selected }: { selected: string }) {
               <li><a className="underline" href="#code/support/sla/src/main/java/com/supportflow/sla/SlaScanner.java">SlaScanner.java</a>: SLA warnings and breaches without locks</li>
               <li><a className="underline" href="#code/services/integration/webhooks.go">webhooks.go</a>: signed webhooks with retries</li>
               <li><a className="underline" href="#code/docs/events.md">events.md</a>: the Kafka contracts</li>
+              <li><a className="underline" href="#code/docs/compliance.md">compliance.md</a>: the GDPR and EU AI Act review</li>
             </ul>
           </div>
         )}

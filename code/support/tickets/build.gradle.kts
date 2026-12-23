@@ -4,6 +4,7 @@ plugins {
 
 // The Ticket service's core domain: tickets, their status, priority, assignee and attachments.
 dependencies {
+    implementation(libs.shedlock.spring)   // retention job: one instance runs it
     api(project(":platform:web"))
     api(project(":platform:files"))
     api(project(":platform:directory"))
